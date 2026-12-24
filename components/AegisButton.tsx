@@ -8,9 +8,10 @@ import {
   Text,
   ViewStyle,
 } from 'react-native';
-import { Colors, Radii, Spacing } from '../constants/theme';
+import { Colors, Fonts, Radii, Spacing } from '../constants/theme';
 
-type ButtonVariant = 'primary' | 'sos' | 'ai' | 'secondary' | 'ghost' | 'dangerOutline';
+type ButtonVariant =
+  'primary' | 'sos' | 'ai' | 'secondary' | 'ghost' | 'dangerOutline';
 
 interface AegisButtonProps {
   title: string;
@@ -36,7 +37,7 @@ export function AegisButton({
     Haptics.impactAsync(
       variant === 'sos'
         ? Haptics.ImpactFeedbackStyle.Heavy
-        : Haptics.ImpactFeedbackStyle.Light
+        : Haptics.ImpactFeedbackStyle.Light,
     ).catch(() => null);
     onPress();
   };
@@ -45,22 +46,26 @@ export function AegisButton({
     variant === 'sos'
       ? Colors.sosRed
       : variant === 'ai'
-      ? Colors.aiPurple
-      : variant === 'primary'
-      ? Colors.aiBlue
-      : variant === 'secondary'
-      ? Colors.surfaceElevated
-      : 'transparent';
+        ? Colors.aiPurple
+        : variant === 'primary'
+          ? Colors.aiBlue
+          : variant === 'secondary'
+            ? Colors.surfaceElevated
+            : 'transparent';
 
   const borderColor =
     variant === 'dangerOutline'
       ? Colors.sosRed
       : variant === 'secondary' || variant === 'ghost'
-      ? Colors.borderStrong
-      : 'transparent';
+        ? Colors.borderStrong
+        : 'transparent';
 
   const textColor =
-    variant === 'dangerOutline' ? Colors.sosRed : Colors.textPrimary;
+    variant === 'dangerOutline'
+      ? Colors.sosRed
+      : variant === 'ghost' || variant === 'secondary'
+        ? Colors.textPrimary
+        : Colors.onAccent;
 
   return (
     <Pressable
@@ -68,6 +73,7 @@ export function AegisButton({
       disabled={disabled || loading}
       accessibilityRole="button"
       accessibilityLabel={title}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       style={({ pressed }) => [
         styles.button,
         {
@@ -99,12 +105,13 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingVertical: 14,
     paddingHorizontal: Spacing.lg,
-    borderRadius: Radii.lg,
-    minHeight: 48,
+    borderRadius: Radii.md,
+    minHeight: 50,
   },
   text: {
     fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    fontFamily: Fonts.bold,
+    flexShrink: 1,
+    textAlign: 'center',
   },
 });
