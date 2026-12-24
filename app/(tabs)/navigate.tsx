@@ -1,6 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
 import { httpsCallable } from 'firebase/functions';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Alert,
   Linking,
@@ -9,7 +8,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from '../../components/MapView';
+import MapView, {
+  Marker,
+  Polyline,
+  PROVIDER_GOOGLE,
+} from '../../components/MapView';
 import { AegisButton } from '../../components/AegisButton';
 import { AegisInput } from '../../components/AegisInput';
 import { GlassCard } from '../../components/GlassCard';
@@ -39,26 +42,28 @@ export default function SafeRouteNavigationScreen() {
   } = useSafety();
 
   const [destinationQuery, setDestinationQuery] = useState('');
-  const [destination, setDestination] = useState<(GeoPoint & { name: string }) | null>(null);
+  const [destination, setDestination] = useState<
+    (GeoPoint & { name: string }) | null
+  >(null);
   const [routes, setRoutes] = useState<RouteOption[]>([]);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [activeTripId, setActiveTripId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    refreshLocation();
-  }, [refreshLocation]);
+  const configured = isGoogleMapsConfigured();
+  const [searchError, setSearchError] = useState('');
 
   const handleSearchRoutes = async () => {
     if (!destinationQuery.trim()) {
-      Alert.alert('Destination Required', 'Enter a destination address or landmark.');
+      setSearchError('Enter a destination address or landmark.');
       return;
     }
+    setSearchError('');
     setLoading(true);
     try {
       const origin = currentLocation || (await refreshLocation());
       if (!origin) {
-        Alert.alert('GPS Unavailable', 'Enable location access to plan a route.');
+        setSearchError('Enable location access to plan a route.');
         return;
       }
       const res = await fetchSafeRoutes({
@@ -69,20 +74,24 @@ export default function SafeRouteNavigationScreen() {
       setRoutes(res.routes);
       setSelectedRouteId(res.routes[0]?.id || null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Could not fetch routes.';
-      Alert.alert('Route Error', msg);
+      const msg =
+        err instanceof Error ? err.message : 'Could not fetch routes.';
+      setSearchError(msg);
     } finally {
       setLoading(false);
     }
   };
 
-  const selectedRoute = routes.find((r) => r.id === selectedRouteId) || routes[0];
+  const selectedRoute =
+    routes.find((r) => r.id === selectedRouteId) || routes[0];
 
   const handleStartTrip = async () => {
     if (!user || !currentLocation || !destination || !selectedRoute) return;
     setLoading(true);
     try {
-      const session = await startLiveSharing(settings.locationSharingDefaultHours);
+      const session = await startLiveSharing(
+        settings.locationSharingDefaultHours,
+      );
       const now = Date.now();
       const tripId = await createTripSession({
         userId: user.uid,
@@ -95,7 +104,9 @@ export default function SafeRouteNavigationScreen() {
         status: 'active',
         shareToken: session.shareToken,
         liveLocationSessionId: session.id,
-        sharedContactIds: contacts.filter((c) => c.shareLiveLocation).map((c) => c.id),
+        sharedContactIds: contacts
+          .filter((c) => c.shareLiveLocation)
+          .map((c) => c.id),
         startedAt: now,
         estimatedArrivalAt: now + selectedRoute.durationSeconds * 1000,
         updatedAt: now,
@@ -103,7 +114,7 @@ export default function SafeRouteNavigationScreen() {
       setActiveTripId(tripId);
       await sendLocalSafetyNotification(
         'Safe Trip Started',
-        `Live tracking active toward ${destination.name}.`
+        `Live tracking active toward ${destination.name}.`,
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to start trip.';
@@ -119,8 +130,11 @@ export default function SafeRouteNavigationScreen() {
     try {
       const { functions } = getFirebaseServices();
       if (functions) {
-        await httpsCallable(functions, 'notifyTripArrival')({ tripId: activeTripId }).catch(
-          () => updateTripStatus(activeTripId, 'arrived')
+        await httpsCallable(
+          functions,
+          'notifyTripArrival',
+        )({ tripId: activeTripId }).catch(() =>
+          updateTripStatus(activeTripId, 'arrived'),
         );
       } else {
         await updateTripStatus(activeTripId, 'arrived');
@@ -129,9 +143,12 @@ export default function SafeRouteNavigationScreen() {
       setActiveTripId(null);
       await sendLocalSafetyNotification(
         'Arrived Safely',
-        'Your trip has been marked arrived and live sharing stopped.'
+        'Your trip has been marked arrived and live sharing stopped.',
       );
-      Alert.alert('Arrived Safely', 'Trip completed and live location sharing stopped.');
+      Alert.alert(
+        'Arrived Safely',
+        'Trip completed and live location sharing stopped.',
+      );
     } finally {
       setLoading(false);
     }
@@ -142,18 +159,20 @@ export default function SafeRouteNavigationScreen() {
   return (
     <ScreenContainer>
       <View style={styles.header}>
-        <Text style={styles.title}>Safe Route Navigation</Text>
+        <Text style={styles.title}>Plan a route</Text>
         <StatusBadge
-          label={activeTripId ? 'Trip Active' : 'Ready'}
+          label={
+            activeTripId ? 'Trip active' : configured ? 'Ready' : 'Unavailable'
+          }
           tone={activeTripId ? 'safe' : 'neutral'}
         />
       </View>
 
-      {!isGoogleMapsConfigured() ? (
+      {!configured ? (
         <GlassCard accent="warning">
-          <Text style={styles.warnTitle}>Google Maps API Key Required</Text>
+          <Text style={styles.warnTitle}>Directions unavailable</Text>
           <Text style={styles.warnText}>
-            Add EXPO_PUBLIC_GOOGLE_MAPS_API_KEY in .env to enable destination routing and directions.
+            Google Maps is not connected in this preview.
           </Text>
         </GlassCard>
       ) : null}
@@ -161,13 +180,20 @@ export default function SafeRouteNavigationScreen() {
       <GlassCard style={styles.searchCard}>
         <AegisInput
           label="Destination"
-          placeholder="Search address or place..."
+          placeholder="Search for an address or place"
+          editable={configured}
           value={destinationQuery}
           onChangeText={setDestinationQuery}
           icon="search"
         />
+        {searchError ? (
+          <Text accessibilityRole="alert" style={styles.warnTitle}>
+            {searchError}
+          </Text>
+        ) : null}
         <AegisButton
-          title="Find Routes"
+          title="Find routes"
+          disabled={!configured}
           onPress={handleSearchRoutes}
           loading={loading}
           icon="navigate"
@@ -281,6 +307,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   title: {
+    flexShrink: 1,
     ...Typography.h1,
   },
   warnTitle: {

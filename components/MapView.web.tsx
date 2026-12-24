@@ -101,7 +101,7 @@ export default function MapView(props: AegisMapViewProps) {
               accessibilityLabel="Open in Google Maps"
             >
               <Text style={styles.externalText}>Open Map</Text>
-              <Ionicons name="open-outline" size={12} color={Colors.textPrimary} />
+              <Ionicons name="open-outline" size={12} color={Colors.onAccent} />
             </Pressable>
           </View>
         </>
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.sm,
-    backgroundColor: 'rgba(6, 10, 20, 0.88)',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: Radii.md,
     borderWidth: 1,
     borderColor: Colors.borderStrong,
