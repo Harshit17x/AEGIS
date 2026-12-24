@@ -1,19 +1,32 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useEffect } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { AegisButton } from '../../components/AegisButton';
+import { Brand } from '../../components/brand';
 import { GlassCard } from '../../components/GlassCard';
 import { SOSButton } from '../../components/SOSButton';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Colors, Radii, Spacing, Typography } from '../../constants/theme';
+import {
+  Colors,
+  Fonts,
+  Radii,
+  Spacing,
+  Typography,
+} from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { useSafety } from '../../context/SafetyContext';
 import { formatCoordinates, formatRelativeTime } from '../../utils/format';
 
 export default function HomeDashboardScreen() {
-  const router = useRouter();
-  const { profile, settings, user } = useAuth();
+  const { profile, settings, user, loading } = useAuth();
   const {
     contacts,
     incidents,
@@ -24,272 +37,282 @@ export default function HomeDashboardScreen() {
     refreshLocation,
     activateSOS,
   } = useSafety();
-
+  const { width, fontScale } = useWindowDimensions();
+  const wide = width / fontScale >= 860;
+  const [error, setError] = useState('');
   useEffect(() => {
-    refreshLocation();
-  }, [refreshLocation]);
+    if (user) void refreshLocation();
+  }, [refreshLocation, user]);
 
-  const greetingName =
-    profile?.displayName?.split(' ')[0] ||
-    user?.displayName?.split(' ')[0] ||
-    'Protected User';
-
+  const name = (profile?.displayName || user?.displayName)?.split(' ')[0];
   const handleSOSTrigger = async () => {
+    setError('');
     try {
       await activateSOS('sos_button');
       router.push('/sos');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to trigger SOS.';
-      Alert.alert('SOS Error', msg);
+      setError(err instanceof Error ? err.message : 'Unable to trigger SOS.');
     }
   };
 
-  const recentIncident = incidents[0];
+  const recent = incidents[0];
+  const tools = [
+    {
+      title: 'Simulate a call',
+      icon: 'call-outline',
+      route: '/sos/fake-call',
+      color: Colors.aiCyan,
+    },
+    {
+      title: 'Audio Guard',
+      icon: 'mic-outline',
+      route: '/ai/audio-guard',
+      color: Colors.aiPurple,
+    },
+    {
+      title: 'Plan a route',
+      icon: 'navigate-outline',
+      route: '/(tabs)/navigate',
+      color: Colors.success,
+    },
+    {
+      title: `Contacts (${contacts.length})`,
+      icon: 'people-outline',
+      route: '/(tabs)/contacts',
+      color: Colors.warning,
+    },
+  ] as const;
 
   return (
-    <ScreenContainer>
-      {/* Top Personalized Header */}
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.greeting}>Hello, {greetingName}</Text>
-          <Text style={styles.subGreeting}>AEGIS Personal Security</Text>
-        </View>
+    <ScreenContainer maxWidth={1100} contentContainerStyle={styles.page}>
+      <View style={styles.row}>
+        <Brand compact />
         <StatusBadge
-          label={activeSOS ? 'SOS Active' : 'Protected'}
-          tone={activeSOS ? 'danger' : 'safe'}
+          label={
+            activeSOS
+              ? 'SOS active'
+              : loading
+                ? 'Loading'
+                : !user
+                  ? 'Signed out'
+                  : contacts.length
+                    ? 'Standby'
+                    : 'No contacts'
+          }
+          tone={
+            activeSOS
+              ? 'danger'
+              : user && !contacts.length
+                ? 'warning'
+                : 'neutral'
+          }
         />
       </View>
-
-      {/* Prominent Animated SOS Button */}
-      <GlassCard accent={activeSOS ? 'sos' : 'default'} style={styles.sosCard}>
-        <Text style={styles.sosPrompt}>
-          {activeSOS
-            ? 'Emergency SOS is currently active'
-            : `Press & hold for ${settings.sosCountdownSeconds}s to send Emergency SOS`}
-        </Text>
-        <SOSButton
-          countdownSeconds={settings.sosCountdownSeconds}
-          isActive={Boolean(activeSOS)}
-          loading={sosLoading}
-          onTrigger={handleSOSTrigger}
-          onOpenActive={() => router.push('/sos')}
-        />
-        {settings.gestureTriggerEnabled ? (
-          <Text style={styles.gestureNote}>
-            Shake gesture SOS trigger is enabled
-          </Text>
-        ) : null}
-      </GlassCard>
-
-      {/* Status Row: Live Location & AI Threat Shield */}
-      <View style={styles.gridRow}>
-        <Pressable
-          style={styles.gridItem}
-          onPress={() => router.push('/location/live')}
-        >
-          <GlassCard accent={liveSession ? 'success' : 'default'} style={styles.tileCard}>
-            <Ionicons
-              name="location"
-              size={22}
-              color={liveSession ? Colors.success : Colors.aiCyan}
-            />
-            <Text style={styles.tileTitle}>Live Location</Text>
-            <Text style={styles.tileSub} numberOfLines={2}>
-              {liveSession
-                ? 'Sharing active'
-                : currentLocation
-                ? currentLocation.address ||
-                  formatCoordinates(currentLocation.latitude, currentLocation.longitude)
-                : 'Tap to enable GPS'}
-            </Text>
-          </GlassCard>
-        </Pressable>
-
-        <Pressable
-          style={styles.gridItem}
-          onPress={() => router.push('/(tabs)/ai-shield')}
-        >
-          <GlassCard accent="ai" style={styles.tileCard}>
-            <Ionicons name="sparkles" size={22} color={Colors.aiPurple} />
-            <Text style={styles.tileTitle}>AI Threat Shield</Text>
-            <Text style={styles.tileSub}>
-              {settings.threatShieldEnabled ? 'Monitoring context' : 'Paused'}
-            </Text>
-          </GlassCard>
-        </Pressable>
-      </View>
-
-      {/* Quick Actions Grid */}
-      <Text style={styles.sectionLabel}>Quick Safety Tools</Text>
-      <View style={styles.quickGrid}>
-        <Pressable
-          style={styles.quickBtn}
-          onPress={() => router.push('/sos/fake-call')}
-        >
-          <Ionicons name="call" size={20} color={Colors.aiCyan} />
-          <Text style={styles.quickText}>Fake Call</Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.quickBtn}
-          onPress={() => router.push('/ai/audio-guard')}
-        >
-          <Ionicons name="mic" size={20} color={Colors.aiPurple} />
-          <Text style={styles.quickText}>Audio Guard</Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.quickBtn}
-          onPress={() => router.push('/(tabs)/navigate')}
-        >
-          <Ionicons name="navigate" size={20} color={Colors.success} />
-          <Text style={styles.quickText}>Safe Route</Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.quickBtn}
-          onPress={() => router.push('/(tabs)/contacts')}
-        >
-          <Ionicons name="people" size={20} color={Colors.warning} />
-          <Text style={styles.quickText}>Contacts ({contacts.length})</Text>
-        </Pressable>
-      </View>
-
-      {/* Recent Safety Activity */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionLabel}>Recent Safety Activity</Text>
-        <Pressable onPress={() => router.push('/sos/history')}>
-          <Text style={styles.seeAll}>View History</Text>
-        </Pressable>
-      </View>
-
-      <GlassCard>
-        {recentIncident ? (
-          <Pressable
-            onPress={() => router.push('/sos/history')}
-            style={styles.activityRow}
+      <Text accessibilityRole="header" style={Typography.h1}>
+        {name ? `Hello, ${name}` : 'Safety dashboard'}
+      </Text>
+      <View style={[styles.panels, wide && styles.columns]}>
+        <View style={wide && styles.sosColumn}>
+          <GlassCard
+            accent={activeSOS ? 'sos' : 'default'}
+            style={styles.sosCard}
           >
-            <View style={styles.activityLeft}>
-              <Text style={styles.activityTitle}>
-                SOS ({recentIncident.status.toUpperCase()})
-              </Text>
-              <Text style={styles.activitySub}>
-                {formatRelativeTime(recentIncident.createdAt)} •{' '}
-                {recentIncident.notificationSummary.delivered}/
-                {recentIncident.notificationSummary.total} alerts delivered
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
-          </Pressable>
-        ) : (
-          <Text style={styles.emptyActivity}>
-            No recent SOS incidents. Add at least one trusted contact before travelling.
-          </Text>
-        )}
-      </GlassCard>
+            <Text style={Typography.h2}>Emergency SOS</Text>
+            {user ? (
+              <>
+                <SOSButton
+                  countdownSeconds={settings.sosCountdownSeconds}
+                  isActive={Boolean(activeSOS)}
+                  loading={sosLoading}
+                  onTrigger={handleSOSTrigger}
+                  onOpenActive={() => router.push('/sos')}
+                />
+                <Text style={styles.prompt}>
+                  {activeSOS
+                    ? 'Tap to manage your active alert.'
+                    : `Hold for ${settings.sosCountdownSeconds} seconds to alert your contacts. Release early to cancel.`}
+                </Text>
+                {settings.gestureTriggerEnabled && (
+                  <Text style={Typography.caption}>
+                    Shake to trigger SOS is on.
+                  </Text>
+                )}
+                {!contacts.length && (
+                  <AegisButton
+                    title="Add an emergency contact"
+                    variant="secondary"
+                    onPress={() => router.push('/(tabs)/contacts')}
+                  />
+                )}
+                {error && (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {error}
+                  </Text>
+                )}
+              </>
+            ) : (
+              !loading && (
+                <>
+                  <Text style={styles.prompt}>
+                    Sign in to set up emergency contacts and send alerts.
+                  </Text>
+                  <AegisButton
+                    title="Sign in"
+                    onPress={() => router.push('/(auth)/login')}
+                  />
+                </>
+              )
+            )}
+          </GlassCard>
+        </View>
+        <View style={[styles.tools, wide && styles.toolsColumn]}>
+          <View style={styles.grid}>
+            <Pressable
+              accessibilityRole="link"
+              style={styles.tile}
+              onPress={() => router.push('/location/live')}
+            >
+              <GlassCard
+                accent={liveSession ? 'success' : 'default'}
+                style={styles.summary}
+              >
+                <Ionicons
+                  name="location-outline"
+                  size={24}
+                  color={liveSession ? Colors.success : Colors.aiBlue}
+                />
+                <Text style={Typography.h3}>Live location</Text>
+                <Text style={Typography.caption} numberOfLines={2}>
+                  {liveSession
+                    ? 'Sharing active'
+                    : currentLocation
+                      ? currentLocation.address ||
+                        formatCoordinates(
+                          currentLocation.latitude,
+                          currentLocation.longitude,
+                        )
+                      : 'Sharing off'}
+                </Text>
+              </GlassCard>
+            </Pressable>
+            <Pressable
+              accessibilityRole="link"
+              style={styles.tile}
+              onPress={() => router.push('/(tabs)/ai-shield')}
+            >
+              <GlassCard accent="ai" style={styles.summary}>
+                <Ionicons
+                  name="sparkles-outline"
+                  size={24}
+                  color={Colors.aiPurple}
+                />
+                <Text style={Typography.h3}>AI Shield</Text>
+                <Text style={Typography.caption}>
+                  {settings.threatShieldEnabled
+                    ? 'View area insights'
+                    : 'Paused'}
+                </Text>
+              </GlassCard>
+            </Pressable>
+          </View>
+          <Text style={Typography.label}>Safety tools</Text>
+          <View style={styles.grid}>
+            {tools.map((tool) => (
+              <Pressable
+                accessibilityRole="link"
+                key={tool.route}
+                onPress={() => router.push(tool.route)}
+                style={({ pressed, hovered }) => [
+                  styles.tile,
+                  styles.action,
+                  (pressed || hovered) && styles.selected,
+                ]}
+              >
+                <Ionicons name={tool.icon} size={21} color={tool.color} />
+                <Text style={styles.actionTitle}>{tool.title}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.row}>
+            <Text style={Typography.label}>Recent activity</Text>
+            <Pressable
+              accessibilityRole="link"
+              hitSlop={10}
+              onPress={() => router.push('/sos/history')}
+            >
+              <Text style={styles.history}>View history</Text>
+            </Pressable>
+          </View>
+          {recent ? (
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => router.push('/sos/history')}
+            >
+              <GlassCard>
+                <Text style={Typography.h3}>SOS · {recent.status}</Text>
+                <Text style={Typography.caption}>
+                  {formatRelativeTime(recent.createdAt)} ·{' '}
+                  {recent.notificationSummary.delivered}/
+                  {recent.notificationSummary.total} alerts delivered
+                </Text>
+              </GlassCard>
+            </Pressable>
+          ) : (
+            <Text style={Typography.body}>
+              {user
+                ? 'No recent SOS incidents.'
+                : 'Sign in to see your incident history.'}
+            </Text>
+          )}
+        </View>
+      </View>
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
+  page: { gap: Spacing.xxl },
+  row: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  greeting: {
-    ...Typography.h1,
-  },
-  subGreeting: {
-    ...Typography.caption,
-    color: Colors.aiCyan,
-    marginTop: 2,
-  },
-  sosCard: {
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  sosPrompt: {
-    ...Typography.body,
-    textAlign: 'center',
-    fontWeight: '600',
-    color: Colors.textPrimary,
-  },
-  gestureNote: {
-    ...Typography.caption,
-    color: Colors.aiCyan,
-  },
-  gridRow: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-  },
-  gridItem: {
-    flex: 1,
-  },
-  tileCard: {
-    gap: Spacing.xs,
-    minHeight: 110,
-  },
-  tileTitle: {
-    ...Typography.h3,
-    marginTop: 4,
-  },
-  tileSub: {
-    ...Typography.caption,
-    lineHeight: 16,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  sectionLabel: {
-    ...Typography.label,
-    marginTop: Spacing.xs,
-  },
-  seeAll: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.aiBlue,
-  },
-  quickGrid: {
-    flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.sm,
   },
-  quickBtn: {
-    width: '48.5%',
+  panels: { gap: Spacing.xxl },
+  columns: { flexDirection: 'row', gap: Spacing.xxxl },
+  sosColumn: { flex: 0.9 },
+  toolsColumn: { flex: 1.2 },
+  sosCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexGrow: 1,
+    gap: Spacing.md,
+    paddingVertical: Spacing.xxl,
+  },
+  prompt: { ...Typography.body, textAlign: 'center', maxWidth: 320 },
+  error: { ...Typography.body, color: Colors.danger },
+  tools: { gap: Spacing.lg },
+  grid: { flexDirection: 'row', gap: Spacing.md, flexWrap: 'wrap' },
+  tile: { flex: 1, flexBasis: '46%', minWidth: 125 },
+  summary: { flexGrow: 1, gap: Spacing.sm },
+  action: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
     backgroundColor: Colors.surface,
-    borderWidth: 1,
     borderColor: Colors.border,
+    borderWidth: 1,
     borderRadius: Radii.lg,
     padding: Spacing.md,
+    minHeight: 56,
   },
-  quickText: {
+  selected: { borderColor: Colors.aiPurple, backgroundColor: Colors.aiSurface },
+  actionTitle: {
+    fontFamily: Fonts.semiBold,
     color: Colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 14,
+    flexShrink: 1,
   },
-  activityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  activityLeft: {
-    gap: 4,
-    flex: 1,
-  },
-  activityTitle: {
-    ...Typography.h3,
-  },
-  activitySub: {
-    ...Typography.caption,
-  },
-  emptyActivity: {
-    ...Typography.body,
-    fontSize: 13,
-  },
+  history: { fontFamily: Fonts.bold, fontSize: 14, color: Colors.aiBlue },
 });
