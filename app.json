@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "AEGIS",
+    "slug": "aegis-women-safety",
+    "version": "1.0.0",
+    "scheme": "aegis",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#060A14"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.aegis.womensafety",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "AEGIS uses your location to trigger SOS alerts, share live location with trusted contacts, and navigate safe routes.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "AEGIS uses background location only during active SOS or trip sharing sessions.",
+        "NSMicrophoneUsageDescription": "AEGIS AI Audio Guard uses the microphone only when you explicitly enable audio monitoring."
+      }
+    },
+    "android": {
+      "package": "com.aegis.womensafety",
+      "adaptiveIcon": {
+        "backgroundColor": "#060A14",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "RECORD_AUDIO",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow AEGIS to access your location for SOS alerts and live safety sharing."
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Allow AEGIS AI Audio Guard to monitor audio when you enable it."
+        }
+      ],
+      "expo-notifications"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
