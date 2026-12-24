@@ -89,7 +89,11 @@ export function SiteHeader({ jump }: { jump?: Jump }) {
         </Pressable>
         {!compact && <NavLinks jump={visit} />}
         <View style={[styles.actions, compact && { gap: Spacing.lg }]}>
-          <Link href="/(auth)/login" style={styles.signIn}>
+          <Link
+            href="/(auth)/login"
+            onPress={() => setOpen(false)}
+            style={styles.signIn}
+          >
             Sign in
           </Link>
           {compact ? (
@@ -108,18 +112,22 @@ export function SiteHeader({ jump }: { jump?: Jump }) {
             </Pressable>
           ) : (
             <Link href="/(auth)/register" asChild>
-              <Pressable
-                style={({ pressed, hovered }) => [
-                  styles.signup,
-                  (pressed || hovered) && styles.signupHover,
-                ]}
-              >
-                <Text style={styles.signupText}>Get started</Text>
-                <Ionicons
-                  name="arrow-forward"
-                  color={Colors.onAccent}
-                  size={17}
-                />
+              <Pressable accessibilityLabel="Get started">
+                {({ pressed, hovered }) => (
+                  <View
+                    style={[
+                      styles.signup,
+                      (pressed || hovered) && styles.signupHover,
+                    ]}
+                  >
+                    <Text style={styles.signupText}>Get started</Text>
+                    <Ionicons
+                      name="arrow-forward"
+                      color={Colors.onAccent}
+                      size={17}
+                    />
+                  </View>
+                )}
               </Pressable>
             </Link>
           )}

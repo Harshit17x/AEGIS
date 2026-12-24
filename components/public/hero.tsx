@@ -10,30 +10,48 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Colors, Fonts, Radii, Spacing } from '../../constants/theme';
+import { Petals } from './petals';
 import { usePageLayout } from './chrome';
 
 export const riverwalk = require('../../assets/riverwalk.webp');
 const mist = '#FAF8FF';
 
-export function StartLink({ title = 'Get started' }: { title?: string }) {
+export function StartLink({
+  title = 'Get started',
+  small = false,
+}: {
+  title?: string;
+  small?: boolean;
+}) {
   return (
     <Link href="/(auth)/register" asChild>
-      <Pressable
-        style={({ pressed, hovered }) => [
-          styles.primary,
-          hovered && styles.raised,
-          pressed && styles.pressed,
-        ]}
-      >
-        <LinearGradient
-          colors={['#8050F5', '#6039DB']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0.5 }}
-          style={styles.primaryContent}
-        >
-          <Text style={styles.primaryLabel}>{title}</Text>
-          <Ionicons name="arrow-forward" size={19} color={Colors.onAccent} />
-        </LinearGradient>
+      <Pressable accessibilityLabel={title}>
+        {({ pressed, hovered }) => (
+          <View
+            style={[
+              styles.primary,
+              hovered && styles.raised,
+              pressed && styles.pressed,
+            ]}
+          >
+            <LinearGradient
+              colors={['#8050F5', '#6039DB']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0.5 }}
+              style={[
+                styles.primaryContent,
+                small && { paddingHorizontal: 14, gap: 6 },
+              ]}
+            >
+              <Text style={styles.primaryLabel}>{title}</Text>
+              <Ionicons
+                name="arrow-forward"
+                size={19}
+                color={Colors.onAccent}
+              />
+            </LinearGradient>
+          </View>
+        )}
       </Pressable>
     </Link>
   );
@@ -43,12 +61,12 @@ export function Hero({ onTour }: { onTour: () => void }) {
   const { width, compact, column } = usePageLayout();
   const reduced = useReducedMotion();
   const size = compact
-    ? Math.min(68, width * 0.111)
-    : Math.min(96, width * 0.059);
+    ? Math.min(68, width * 0.109)
+    : Math.min(96, width * 0.057);
   const type = {
     fontSize: size,
     lineHeight: Math.ceil(size * 1.14),
-    letterSpacing: -size * 0.058,
+    letterSpacing: -size * 0.038,
   };
   const mobileArt = Math.min(width * 0.83, 420);
   return (
@@ -91,6 +109,7 @@ export function Hero({ onTour }: { onTour: () => void }) {
             style={StyleSheet.absoluteFill}
           />
         )}
+        {!reduced && <Petals compact={compact} />}
       </View>
       <View style={column}>
         <Animated.View
@@ -98,7 +117,7 @@ export function Hero({ onTour }: { onTour: () => void }) {
           style={[
             styles.copy,
             compact && styles.mobileCopy,
-            compact && { paddingBottom: mobileArt - 32 },
+            compact && { paddingBottom: mobileArt - 12 },
           ]}
         >
           <View style={styles.kicker}>
@@ -136,12 +155,13 @@ export function Hero({ onTour }: { onTour: () => void }) {
             people you trust. All in one app.
           </Text>
           <View style={[styles.actions, compact && styles.centerActions]}>
-            <StartLink />
+            <StartLink small={width < 410} />
             <Pressable
               accessibilityRole="button"
               onPress={onTour}
               style={({ pressed, hovered }) => [
                 styles.tour,
+                width < 410 && { paddingHorizontal: 12, gap: 4 },
                 hovered && styles.tourHover,
                 pressed && styles.pressed,
               ]}
@@ -197,7 +217,7 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     paddingRight: 4,
   },
-  gradient: { ...accent, paddingBottom: 5 },
+  gradient: { ...accent, paddingBottom: 7 },
   center: { alignItems: 'center' },
   description: {
     fontFamily: Fonts.medium,
