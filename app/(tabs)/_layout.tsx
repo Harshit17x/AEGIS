@@ -6,7 +6,6 @@ import { Colors } from '../../constants/theme';
 export default function TabsLayout() {
   return (
     <Tabs
-      initialRouteName="home"
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
