@@ -44,7 +44,7 @@ export default function OnboardingScreen() {
       return;
     }
     await completeOnboarding();
-    router.replace(user ? '/(tabs)' : '/(auth)/login');
+    router.replace(user ? '/(tabs)/home' : '/(auth)/login');
   };
 
   return (
@@ -90,7 +90,7 @@ export default function OnboardingScreen() {
             title="Skip"
             onPress={async () => {
               await completeOnboarding();
-              router.replace(user ? '/(tabs)' : '/(auth)/login');
+              router.replace(user ? '/(tabs)/home' : '/(auth)/login');
             }}
             variant="ghost"
           />

@@ -36,7 +36,7 @@ export default function SplashScreen() {
       } else if (!user) {
         router.replace('/(auth)/login');
       } else {
-        router.replace('/(tabs)');
+        router.replace('/(tabs)/home');
       }
     }, 1100);
     return () => clearTimeout(timer);

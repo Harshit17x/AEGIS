@@ -46,7 +46,7 @@ export default function RegisterScreen() {
     setLoading(true);
     try {
       await signUp({ email, password, displayName, phone });
-      router.replace('/(tabs)');
+      router.replace('/(tabs)/home');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Registration failed.';
       setError(msg);

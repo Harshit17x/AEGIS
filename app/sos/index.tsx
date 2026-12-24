@@ -49,7 +49,7 @@ export default function EmergencySOSScreen() {
           style: 'destructive',
           onPress: async () => {
             await cancelSOS('User confirmed false alarm');
-            router.replace('/(tabs)');
+            router.replace('/(tabs)/home');
           },
         },
       ]
@@ -161,7 +161,7 @@ export default function EmergencySOSScreen() {
               title="Mark Safe / Resolve"
               onPress={async () => {
                 await resolveSOS();
-                router.replace('/(tabs)');
+                router.replace('/(tabs)/home');
               }}
               variant="primary"
               style={styles.flexBtn}
