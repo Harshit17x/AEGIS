@@ -257,7 +257,7 @@ export function Tour({
         >
           <Text
             accessibilityRole="header"
-            style={[styles.headline, compact && Typography.hero]}
+            style={[styles.headline, compact && styles.smallerHeadline]}
           >
             {current.headline}
           </Text>
@@ -342,6 +342,7 @@ const styles = StyleSheet.create({
   tourCopy: { gap: 20 },
   col: { flex: 1 },
   explainer: { gap: 20 },
+  smallerHeadline: { ...Typography.hero, lineHeight: 42 },
   headline: {
     ...Typography.hero,
     fontSize: 44,

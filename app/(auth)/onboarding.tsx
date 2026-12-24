@@ -1,166 +1,128 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { AegisButton } from '../../components/AegisButton';
-import { GlassCard } from '../../components/GlassCard';
+import { Brand } from '../../components/brand';
+import { riverwalk } from '../../components/public/hero';
 import { ScreenContainer } from '../../components/ScreenContainer';
-import { Colors, Spacing, Typography } from '../../constants/theme';
+import {
+  Colors,
+  Fonts,
+  Radii,
+  Spacing,
+  Typography,
+} from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 
-const SLIDES = [
+const slides = [
   {
-    icon: 'alert-circle' as const,
-    color: Colors.sosRed,
-    title: 'One-Tap Emergency SOS',
+    title: 'Bring your people along.',
     description:
-      'Press and hold the SOS button to start a configurable countdown, capture your GPS coordinates, and dispatch verified alerts with live location links to trusted contacts.',
+      'Share an expiring location link with someone you trust. Stop sharing whenever you choose.',
   },
   {
-    icon: 'sparkles' as const,
-    color: Colors.aiPurple,
-    title: 'Transparent AI Safety Shield',
+    title: 'Hold to send an SOS.',
     description:
-      'AI Threat Shield and Audio Guard assist with situational awareness and distress keyword prompts—always under your explicit permission and without fabricated crime scores.',
+      'Choose emergency contacts first. Hold SOS through the countdown to alert them, or release early to cancel.',
   },
   {
-    icon: 'lock-closed' as const,
-    color: Colors.aiCyan,
-    title: 'Privacy & User Control First',
+    title: 'Choose what you share.',
     description:
-      'You control when location or microphone monitoring runs. Sharing sessions expire automatically and false alarms can be cancelled anytime.',
+      'Review permissions in Settings. Audio Guard and movement monitoring are optional, and AI assessments have limits.',
   },
 ];
 
 export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
-  const router = useRouter();
   const { completeOnboarding, user } = useAuth();
-  const slide = SLIDES[step];
-
-  const handleNext = async () => {
-    if (step < SLIDES.length - 1) {
-      setStep(step + 1);
-      return;
-    }
+  const reduced = useReducedMotion();
+  const { height } = useWindowDimensions();
+  const last = step === slides.length - 1;
+  const finish = async () => {
     await completeOnboarding();
     router.replace(user ? '/(tabs)/home' : '/(auth)/login');
   };
-
   return (
-    <ScreenContainer scroll={false} contentContainerStyle={styles.container}>
-      <View style={styles.topRow}>
-        <Text style={styles.brand}>AEGIS</Text>
-        <Text style={styles.stepIndicator}>
-          {step + 1} / {SLIDES.length}
+    <ScreenContainer maxWidth={536} contentContainerStyle={styles.content}>
+      <View style={styles.row}>
+        <Brand animate compact />
+        <Pressable
+          accessibilityRole="button"
+          style={styles.skip}
+          onPress={finish}
+        >
+          <Text style={styles.link}>{last ? 'Sign in' : 'Skip'}</Text>
+        </Pressable>
+      </View>
+      <Image
+        source={riverwalk}
+        style={[
+          styles.art,
+          { height: Math.max(175, Math.min(360, height * 0.4)) },
+        ]}
+        contentFit="cover"
+        contentPosition={{ left: '82%', top: '50%' }}
+      />
+      <Animated.View
+        key={step}
+        entering={reduced ? undefined : FadeIn.duration(220)}
+        style={styles.intro}
+        accessibilityLiveRegion="polite"
+      >
+        <Text style={Typography.label}>
+          Step {step + 1} of {slides.length}
         </Text>
-      </View>
-
-      <View style={styles.center}>
-        <View style={[styles.iconHalo, { borderColor: slide.color }]}>
-          <Ionicons name={slide.icon} size={64} color={slide.color} />
-        </View>
-        <Text style={styles.title}>{slide.title}</Text>
-        <GlassCard style={styles.card}>
-          <Text style={styles.desc}>{slide.description}</Text>
-        </GlassCard>
-      </View>
-
-      <View style={styles.dots}>
-        {SLIDES.map((_, idx) => (
-          <View
-            key={idx}
-            style={[
-              styles.dot,
-              idx === step ? styles.dotActive : null,
-            ]}
-          />
-        ))}
-      </View>
-
-      <View style={styles.actions}>
-        <AegisButton
-          title={step === SLIDES.length - 1 ? 'Get Started' : 'Continue'}
-          onPress={handleNext}
-          variant="primary"
-          icon="arrow-forward"
-        />
-        {step < SLIDES.length - 1 ? (
+        <Text accessibilityRole="header" style={Typography.hero}>
+          {slides[step].title}
+        </Text>
+        <Text style={Typography.body}>{slides[step].description}</Text>
+      </Animated.View>
+      <View style={styles.buttons}>
+        {step > 0 && (
           <AegisButton
-            title="Skip"
-            onPress={async () => {
-              await completeOnboarding();
-              router.replace(user ? '/(tabs)/home' : '/(auth)/login');
-            }}
-            variant="ghost"
+            title="Back"
+            variant="secondary"
+            onPress={() => setStep(step - 1)}
           />
-        ) : null}
+        )}
+        <AegisButton
+          title={last ? 'Get started' : 'Continue'}
+          onPress={last ? finish : () => setStep(step + 1)}
+          style={{ flex: 1 }}
+        />
       </View>
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    justifyContent: 'space-between',
-    paddingBottom: Spacing.xxl,
-  },
-  topRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  brand: {
-    fontSize: 18,
-    fontWeight: '900',
-    letterSpacing: 3,
-    color: Colors.textPrimary,
-  },
-  stepIndicator: {
-    ...Typography.caption,
-    color: Colors.aiCyan,
-  },
-  center: {
-    alignItems: 'center',
-    gap: Spacing.lg,
-  },
-  iconHalo: {
-    width: 132,
-    height: 132,
-    borderRadius: 66,
-    borderWidth: 2,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
+  content: {
+    flexGrow: 1,
     justifyContent: 'center',
+    gap: Spacing.xxl,
+    paddingBottom: Spacing.xxxl,
   },
-  title: {
-    ...Typography.h1,
-    textAlign: 'center',
-  },
-  card: {
-    width: '100%',
-  },
-  desc: {
-    ...Typography.body,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  dots: {
+  row: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  art: { width: '100%', borderRadius: Radii.xxl },
+  intro: { gap: Spacing.md },
+  skip: {
+    minHeight: 44,
+    minWidth: 44,
     justifyContent: 'center',
-    gap: Spacing.sm,
+    alignItems: 'center',
   },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.surfaceElevated,
-  },
-  dotActive: {
-    width: 24,
-    backgroundColor: Colors.aiBlue,
-  },
-  actions: {
-    gap: Spacing.sm,
-  },
+  link: { fontFamily: Fonts.bold, color: Colors.aiPurple, fontSize: 15 },
+  buttons: { flexDirection: 'row', gap: Spacing.md },
 });

@@ -84,7 +84,7 @@ export function Landing({ section }: { section?: string }) {
     const y = name === 'top' ? 0 : offsets.current[name];
     if (y !== undefined) scroll.current?.scrollTo({ y, animated: !reduced });
   };
-  const locate = (name: Section) => (event: LayoutChangeEvent) => {
+  const locate = (name: Section, event: LayoutChangeEvent) => {
     const y = event.nativeEvent.layout.y;
     const first = offsets.current[name] === undefined;
     offsets.current[name] = y;
@@ -101,7 +101,7 @@ export function Landing({ section }: { section?: string }) {
         showsVerticalScrollIndicator={false}
       >
         <Hero onTour={() => jump('guide')} />
-        <View onLayout={locate('features')}>
+        <View onLayout={(event) => locate('features', event)}>
           <FeatureList
             onSelect={(step) => {
               setIndex(step);
@@ -109,10 +109,10 @@ export function Landing({ section }: { section?: string }) {
             }}
           />
         </View>
-        <View onLayout={locate('guide')}>
+        <View onLayout={(event) => locate('guide', event)}>
           <Tour index={index} setIndex={setIndex} />
         </View>
-        <View onLayout={locate('privacy')}>
+        <View onLayout={(event) => locate('privacy', event)}>
           <LinearGradient
             colors={['#F1ECFF', '#FBEFF7']}
             start={{ x: 0, y: 0 }}
@@ -140,7 +140,7 @@ export function Landing({ section }: { section?: string }) {
             </View>
           </LinearGradient>
         </View>
-        <View onLayout={locate('faq')}>
+        <View onLayout={(event) => locate('faq', event)}>
           <FAQ />
         </View>
         <SiteFooter jump={jump} />
