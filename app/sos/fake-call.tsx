@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import Animated from 'react-native-reanimated';
 import { usePulse } from '../../components/use-pulse';
@@ -8,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AegisButton } from '../../components/AegisButton';
 import { AegisInput } from '../../components/AegisInput';
 import { GlassCard } from '../../components/GlassCard';
+import { PageHeading } from '../../components/page-heading';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { Colors, Spacing, Typography } from '../../constants/theme';
 import { FakeCallProfile } from '../../types';
@@ -40,7 +40,6 @@ const CALLER_PROFILES: FakeCallProfile[] = [
 type CallPhase = 'setup' | 'countdown' | 'ringing' | 'connected';
 
 export default function FakeCallScreen() {
-  const router = useRouter();
   const [selectedProfile, setSelectedProfile] = useState<FakeCallProfile>(
     CALLER_PROFILES[0],
   );
@@ -146,15 +145,7 @@ export default function FakeCallScreen() {
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <Text style={styles.title}>Fake Call Simulator</Text>
-        <AegisButton
-          title="Back"
-          onPress={() => router.back()}
-          variant="ghost"
-          style={styles.backBtn}
-        />
-      </View>
+      <PageHeading title="Fake Call Simulator" />
 
       <GlassCard accent="ai" style={styles.card}>
         <Text style={styles.notice}>
@@ -234,18 +225,6 @@ export default function FakeCallScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    ...Typography.h1,
-  },
-  backBtn: {
-    minHeight: 36,
-    paddingHorizontal: Spacing.sm,
-  },
   card: {
     gap: Spacing.md,
   },

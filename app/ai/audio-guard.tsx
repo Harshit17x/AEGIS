@@ -6,6 +6,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AegisButton } from '../../components/AegisButton';
 import { AegisInput } from '../../components/AegisInput';
 import { GlassCard } from '../../components/GlassCard';
+import { PageHeading } from '../../components/page-heading';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Colors, Spacing, Typography } from '../../constants/theme';
@@ -135,15 +136,7 @@ export default function AIAudioGuardScreen() {
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <Text style={styles.title}>AI Audio Guard</Text>
-        <AegisButton
-          title="Back"
-          onPress={() => router.back()}
-          variant="ghost"
-          style={styles.backBtn}
-        />
-      </View>
+      <PageHeading title="AI Audio Guard" />
 
       <GlassCard accent={monitoring ? 'sos' : 'ai'} style={styles.card}>
         <View style={styles.rowBetween}>
@@ -222,22 +215,12 @@ export default function AIAudioGuardScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    ...Typography.h1,
-  },
-  backBtn: {
-    minHeight: 36,
-    paddingHorizontal: Spacing.sm,
-  },
   card: {
     gap: Spacing.md,
   },
   rowBetween: {
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',

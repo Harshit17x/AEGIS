@@ -1,8 +1,7 @@
-import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { AegisButton } from '../../components/AegisButton';
 import { GlassCard } from '../../components/GlassCard';
+import { PageHeading } from '../../components/page-heading';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Colors, Spacing, Typography } from '../../constants/theme';
@@ -12,7 +11,6 @@ import { NotificationLog } from '../../types';
 import { formatCoordinates, formatTimestamp } from '../../utils/format';
 
 export default function IncidentHistoryScreen() {
-  const router = useRouter();
   const { incidents } = useSafety();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [logsByIncident, setLogsByIncident] = useState<Record<string, NotificationLog[]>>({});
@@ -31,15 +29,7 @@ export default function IncidentHistoryScreen() {
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <Text style={styles.title}>Incident History</Text>
-        <AegisButton
-          title="Back"
-          onPress={() => router.back()}
-          variant="ghost"
-          style={styles.backBtn}
-        />
-      </View>
+      <PageHeading title="Incident History" />
 
       {incidents.length === 0 ? (
         <GlassCard>
@@ -127,18 +117,6 @@ export default function IncidentHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    ...Typography.h1,
-  },
-  backBtn: {
-    minHeight: 36,
-    paddingHorizontal: Spacing.sm,
-  },
   empty: {
     ...Typography.body,
   },
@@ -146,6 +124,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   rowBetween: {
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',

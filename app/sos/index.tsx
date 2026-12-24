@@ -183,7 +183,7 @@ export default function EmergencySOSScreen() {
           />
           <AegisButton
             title="Back to Home"
-            onPress={() => router.back()}
+            onPress={() => router.replace('/(tabs)/home')}
             variant="ghost"
           />
         </GlassCard>
@@ -199,6 +199,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   title: {
+    flexShrink: 1,
     ...Typography.h1,
   },
   card: {

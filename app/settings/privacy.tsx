@@ -1,10 +1,10 @@
 import { Audio } from 'expo-av';
 import * as Location from 'expo-location';
-import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Linking, StyleSheet, Switch, Text, View } from 'react-native';
 import { AegisButton } from '../../components/AegisButton';
 import { GlassCard } from '../../components/GlassCard';
+import { PageHeading } from '../../components/page-heading';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Colors, Spacing, Typography } from '../../constants/theme';
@@ -13,41 +13,34 @@ import { requestLocationPermission } from '../../services/location/locationServi
 import { configureNotifications } from '../../services/notifications/notificationService';
 
 export default function PrivacyPermissionsScreen() {
-  const router = useRouter();
   const { settings, updateSettings } = useAuth();
   const [fgLoc, setFgLoc] = useState(false);
   const [bgLoc, setBgLoc] = useState(false);
   const [mic, setMic] = useState(false);
   const [notif, setNotif] = useState(false);
 
-  const checkPermissions = useCallback(async () => {
-    const fg = await Location.getForegroundPermissionsAsync();
-    const bg = await Location.getBackgroundPermissionsAsync().catch(() => ({
-      status: 'denied',
-    }));
-    const audio = await Audio.getPermissionsAsync().catch(() => ({
-      status: 'denied',
-    }));
-    setFgLoc(fg.status === 'granted');
-    setBgLoc(bg.status === 'granted');
-    setMic(audio.status === 'granted');
-  }, []);
-
   useEffect(() => {
-    checkPermissions();
-  }, [checkPermissions]);
+    let active = true;
+    const unavailable = () => ({ status: 'denied' });
+    void Promise.all([
+      Location.getForegroundPermissionsAsync().catch(unavailable),
+      Location.getBackgroundPermissionsAsync().catch(unavailable),
+      Audio.getPermissionsAsync().catch(unavailable),
+    ]).then(([foreground, background, audio]) => {
+      if (!active) return;
+      setFgLoc(foreground.status === 'granted');
+      setBgLoc(background.status === 'granted');
+      setMic(audio.status === 'granted');
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <Text style={styles.title}>Privacy & Permissions</Text>
-        <AegisButton
-          title="Back"
-          onPress={() => router.back()}
-          variant="ghost"
-          style={styles.backBtn}
-        />
-      </View>
+      <PageHeading title="Privacy & Permissions" />
 
       <GlassCard style={styles.card}>
         <View style={styles.permRow}>
@@ -136,18 +129,6 @@ export default function PrivacyPermissionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    ...Typography.h1,
-  },
-  backBtn: {
-    minHeight: 36,
-    paddingHorizontal: Spacing.sm,
-  },
   card: {
     gap: Spacing.md,
   },

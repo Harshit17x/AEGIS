@@ -1,10 +1,10 @@
 import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE } from '../../components/MapView';
 import { AegisButton } from '../../components/AegisButton';
 import { GlassCard } from '../../components/GlassCard';
+import { PageHeading } from '../../components/page-heading';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
 import { AppConfig } from '../../constants/config';
@@ -14,7 +14,6 @@ import { useSafety } from '../../context/SafetyContext';
 import { formatCoordinates } from '../../utils/format';
 
 export default function LiveLocationScreen() {
-  const router = useRouter();
   const { settings } = useAuth();
   const {
     currentLocation,
@@ -51,15 +50,7 @@ export default function LiveLocationScreen() {
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <Text style={styles.title}>Live Location</Text>
-        <AegisButton
-          title="Back"
-          onPress={() => router.back()}
-          variant="ghost"
-          style={styles.backBtn}
-        />
-      </View>
+      <PageHeading title="Live Location" />
 
       <GlassCard accent={liveSession ? 'success' : 'default'} style={styles.card}>
         <View style={styles.rowBetween}>
@@ -147,22 +138,12 @@ export default function LiveLocationScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    ...Typography.h1,
-  },
-  backBtn: {
-    minHeight: 36,
-    paddingHorizontal: Spacing.sm,
-  },
   card: {
     gap: Spacing.md,
   },
   rowBetween: {
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
