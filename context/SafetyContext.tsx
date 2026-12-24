@@ -31,6 +31,7 @@ import {
   SafetyAlert,
   TriggerMethod,
 } from '../types';
+import { formatAlertStatus } from '../utils/format';
 import { useAuth } from './AuthContext';
 
 interface ActiveSOSState {
@@ -153,7 +154,7 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
         await sendLocalSafetyNotification(
           'AEGIS SOS Activated',
           res.backendConfirmed
-            ? `Alert dispatched (${res.notificationSummary.delivered}/${res.notificationSummary.total} delivered).`
+            ? formatAlertStatus(res.notificationSummary)
             : 'Incident recorded. Backend delivery unconfirmed — use direct call if needed.'
         );
 

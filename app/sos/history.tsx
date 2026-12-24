@@ -8,7 +8,7 @@ import { Colors, Spacing, Typography } from '../../constants/theme';
 import { useSafety } from '../../context/SafetyContext';
 import { fetchIncidentNotificationLogs } from '../../services/firebase/firestore';
 import { NotificationLog } from '../../types';
-import { formatCoordinates, formatTimestamp } from '../../utils/format';
+import { formatAlertStatus, formatCoordinates, formatTimestamp } from '../../utils/format';
 
 export default function IncidentHistoryScreen() {
   const { incidents } = useSafety();
@@ -67,10 +67,7 @@ export default function IncidentHistoryScreen() {
                 </Text>
                 <Text style={styles.meta}>
                   Trigger: {inc.triggerMethod} • Notifications:{' '}
-                  {inc.notificationSummary.delivered}/{inc.notificationSummary.total} delivered
-                  {inc.notificationSummary.failed > 0
-                    ? ` (${inc.notificationSummary.failed} failed)`
-                    : ''}
+                  {formatAlertStatus(inc.notificationSummary)}
                 </Text>
                 {inc.cancellationReason ? (
                   <Text style={styles.cancelText}>
@@ -80,9 +77,9 @@ export default function IncidentHistoryScreen() {
 
                 {isOpen ? (
                   <View style={styles.logsBox}>
-                    <Text style={styles.logsTitle}>Notification Delivery Logs</Text>
+                    <Text style={styles.logsTitle}>Notification status</Text>
                     {logs.length === 0 ? (
-                      <Text style={styles.meta}>No delivery logs recorded for this incident.</Text>
+                      <Text style={styles.meta}>No notification logs recorded for this incident.</Text>
                     ) : (
                       logs.map((log) => (
                         <View key={log.id} style={styles.logRow}>
@@ -100,7 +97,7 @@ export default function IncidentHistoryScreen() {
                               },
                             ]}
                           >
-                            {log.status.toUpperCase()}
+                            {log.status === 'delivered' ? 'ACCEPTED' : log.status.toUpperCase()}
                           </Text>
                         </View>
                       ))
@@ -156,6 +153,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   logName: {
+    flex: 1,
+    marginRight: Spacing.sm,
     color: Colors.textPrimary,
     fontSize: 12,
   },

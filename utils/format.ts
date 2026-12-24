@@ -1,3 +1,5 @@
+import type { NotificationSummary } from '../types';
+
 export function formatTimestamp(ms?: number | null): string {
   if (!ms) return '—';
   const date = new Date(ms);
@@ -37,4 +39,17 @@ export function formatCallTimer(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+// Cloud Functions records provider acceptance in the delivered field.
+export function formatAlertStatus(summary: NotificationSummary): string {
+  const { total, delivered, failed, pending } = summary;
+  if (!total) return pending ? 'Dispatch unconfirmed' : 'No contacts to notify';
+  return [
+    `${delivered} of ${total} accepted by provider`,
+    failed ? `${failed} failed` : null,
+    pending ? `${pending} pending` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

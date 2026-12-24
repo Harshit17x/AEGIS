@@ -182,7 +182,7 @@ export default function EmergencyContactsScreen() {
                   {[
                     contact.notifyPush ? 'Push' : null,
                     contact.notifySms ? 'SMS' : null,
-                    contact.shareLiveLocation ? 'Live GPS' : null,
+                    contact.shareLiveLocation ? 'Trip sharing' : null,
                   ]
                     .filter(Boolean)
                     .join(' • ')}
@@ -286,13 +286,18 @@ export default function EmergencyContactsScreen() {
                 </View>
                 <View style={styles.switchRow}>
                   <Text style={styles.switchLabel}>
-                    Share Live Location Link
+                    Include in trip sharing
                   </Text>
                   <Switch
+                    accessibilityLabel="Include in trip sharing"
                     value={shareLiveLocation}
                     onValueChange={setShareLiveLocation}
                   />
                 </View>
+                <Text style={styles.contactMeta}>
+                  SOS alerts include your coordinates and a location link even
+                  when trip sharing is off.
+                </Text>
               </>
             )}
             {error ? (

@@ -20,7 +20,7 @@ import { FeatureList, Tour } from './tour';
 const questions = [
   [
     'Who can see my live location?',
-    'Anyone with your active link can open it. Share it only with people you trust. You can stop a session early in Live Location, and the link expires automatically.',
+    'Anyone with your active link can open it. SOS alerts include a location link even if trip sharing is off. Only add people you trust as emergency contacts.',
   ],
   [
     'What happens when I hold SOS?',
@@ -133,8 +133,8 @@ export function Landing({ section }: { section?: string }) {
                 Your location. Your call.
               </Text>
               <Text style={styles.body}>
-                Choose who gets a link and stop sharing when you arrive.
-                Microphone access and movement detection are optional.
+                Choose your trusted contacts and stop trip sharing when you
+                arrive. Microphone access and movement detection are optional.
               </Text>
               <StartLink title="Create an account" />
             </View>

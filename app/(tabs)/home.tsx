@@ -23,7 +23,11 @@ import {
 } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { useSafety } from '../../context/SafetyContext';
-import { formatCoordinates, formatRelativeTime } from '../../utils/format';
+import {
+  formatAlertStatus,
+  formatCoordinates,
+  formatRelativeTime,
+} from '../../utils/format';
 
 export default function HomeDashboardScreen() {
   const { profile, settings, user, loading } = useAuth();
@@ -252,8 +256,7 @@ export default function HomeDashboardScreen() {
                 <Text style={Typography.h3}>SOS · {recent.status}</Text>
                 <Text style={Typography.caption}>
                   {formatRelativeTime(recent.createdAt)} ·{' '}
-                  {recent.notificationSummary.delivered}/
-                  {recent.notificationSummary.total} alerts delivered
+                  {formatAlertStatus(recent.notificationSummary)}
                 </Text>
               </GlassCard>
             </Pressable>
