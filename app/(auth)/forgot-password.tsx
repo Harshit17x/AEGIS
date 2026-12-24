@@ -1,91 +1,81 @@
-import { useRouter } from 'expo-router';
+import { Link } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
 import { AegisButton } from '../../components/AegisButton';
 import { AegisInput } from '../../components/AegisInput';
-import { GlassCard } from '../../components/GlassCard';
-import { ScreenContainer } from '../../components/ScreenContainer';
-import { Colors, Spacing, Typography } from '../../constants/theme';
+import { Account, accountLink } from '../../components/public/account';
+import { useAuth } from '../../context/AuthContext';
 import { requestPasswordReset } from '../../services/firebase/auth';
 import { isValidEmail } from '../../utils/validation';
 
 export default function ForgotPasswordScreen() {
-  const router = useRouter();
+  const { firebaseReady } = useAuth();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [sent, setSent] = useState(false);
 
   const handleReset = async () => {
-    if (!isValidEmail(email)) {
-      Alert.alert('Invalid Email', 'Please enter a valid email address.');
-      return;
-    }
+    if (loading) return;
+    if (!isValidEmail(email)) return setError('Enter a valid email address.');
+    if (!firebaseReady)
+      return setError('Password reset is unavailable in this preview.');
+    setError('');
     setLoading(true);
     try {
       await requestPasswordReset(email);
-      Alert.alert(
-        'Reset Email Sent',
-        'Check your inbox for instructions to reset your password.',
-        [{ text: 'OK', onPress: () => router.back() }]
-      );
+      setSent(true);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to send reset email.';
-      Alert.alert('Error', msg);
+      setError(
+        err instanceof Error ? err.message : 'Unable to send reset email.',
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <ScreenContainer contentContainerStyle={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Reset Password</Text>
-        <Text style={styles.subtitle}>
-          Enter your registered email address to receive a password reset link.
-        </Text>
-      </View>
-
-      <GlassCard style={styles.card}>
+    <Account
+      title={sent ? 'Check your inbox' : 'Reset password'}
+      description={
+        sent
+          ? 'If this email is registered, you’ll receive a link to set a new password.'
+          : 'Enter your account email and we’ll send you a reset link.'
+      }
+      error={error}
+      action={
+        sent ? (
+          <AegisButton
+            variant="secondary"
+            title="Try another email"
+            onPress={() => setSent(false)}
+          />
+        ) : (
+          <AegisButton
+            title="Send reset link"
+            onPress={handleReset}
+            loading={loading}
+          />
+        )
+      }
+      footer={
+        <Link href="/(auth)/login" replace style={accountLink}>
+          Back to sign in
+        </Link>
+      }
+    >
+      {!sent && (
         <AegisInput
-          label="Email Address"
+          label="Email address"
           placeholder="you@example.com"
           value={email}
           onChangeText={setEmail}
+          autoComplete="email"
           autoCapitalize="none"
           keyboardType="email-address"
           icon="mail-outline"
+          onSubmitEditing={handleReset}
         />
-        <AegisButton
-          title="Send Reset Link"
-          onPress={handleReset}
-          loading={loading}
-          icon="send-outline"
-        />
-        <AegisButton
-          title="Back to Sign In"
-          onPress={() => router.back()}
-          variant="ghost"
-        />
-      </GlassCard>
-    </ScreenContainer>
+      )}
+    </Account>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    gap: Spacing.lg,
-  },
-  header: {
-    gap: Spacing.xs,
-  },
-  title: {
-    ...Typography.h1,
-  },
-  subtitle: {
-    ...Typography.body,
-  },
-  card: {
-    gap: Spacing.md,
-  },
-});
