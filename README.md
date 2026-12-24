@@ -4,15 +4,19 @@ AEGIS is a privacy-first, production-oriented personal security platform built w
 
 ---
 
+## Website preview
+
+Run `npx @expo/agent-cli dev --web --localhost` with dependencies installed. The signed-out website includes an interactive feature tour at `/?section=guide`. The dashboard lives at `/home`. See the [frontend review](docs/frontend.md) for the route map, editable SVG assets, design references and service limitations.
+
 ## Key Features
 
-- **Emergency SOS System**: Press-and-hold countdown SOS button, optional shake-gesture trigger, GPS coordinate capture, Firestore incident logging, Cloud Functions alert dispatch with verified delivery tracking (`notification_logs`), expiring live-location sharing links, retry for failed notifications, false-alarm cancellation with confirmation, and direct local emergency calling.
+- **Emergency SOS System**: Press-and-hold countdown SOS button, optional shake-gesture trigger, GPS coordinate capture, Firestore incident logging, Cloud Functions alert dispatch with provider acceptance tracking (`notification_logs`), expiring live-location sharing links, retry for failed notifications, false-alarm cancellation with confirmation, and direct local emergency calling.
 - **Live Location & Safe Route Navigation**: Google Maps integration with destination search, multiple walking route options, ETA, live trip sharing, arrival notifications, and transparent safety indicators (explicitly showing when no verified local crime dataset is available rather than fabricating scores).
 - **AI Threat Shield**: Contextual area risk analysis with explicit confidence, data source, timestamp, and limitations, plus user-consented movement anomaly detection.
 - **AI Audio Guard**: User-controlled local microphone monitoring via `expo-av`, configurable sensitivity, distress keyword detection, visible recording indicator, and mandatory user confirmation before activating SOS.
 - **Emergency Contacts**: Full CRUD (add, edit, delete, set primary contact, phone validation, SMS/Push/Live GPS preferences).
 - **Fake Call Simulator**: Local incoming call simulation with customizable caller profiles, delay timer, ringing animation, and active call duration screen (clearly labeled as a simulation).
-- **Incident History, Profile, Privacy & Help**: Full incident audit trail with per-contact notification delivery receipts, medical profile notes, live OS permission controls, and emergency guidance.
+- **Incident History, Profile, Privacy & Help**: Full incident audit trail with per-contact notification status, medical profile notes, live OS permission controls, and emergency guidance.
 
 ---
 
@@ -22,7 +26,7 @@ AEGIS is a privacy-first, production-oriented personal security platform built w
 AEGIS/
 ├── app/
 │   ├── _layout.tsx                 # Root Stack + AuthProvider + SafetyProvider
-│   ├── index.tsx                   # 1. Splash Screen
+│   ├── index.tsx                   # Website and native entry routing
 │   ├── (auth)/
 │   │   ├── onboarding.tsx          # 2. Onboarding Screens
 │   │   ├── login.tsx               # 3. Login
@@ -30,7 +34,7 @@ AEGIS/
 │   │   └── forgot-password.tsx     # 5. Forgot Password
 │   ├── (tabs)/
 │   │   ├── _layout.tsx             # Bottom Tab Navigation
-│   │   ├── index.tsx               # 6. Home Dashboard
+│   │   ├── home.tsx                # 6. Home Dashboard
 │   │   ├── navigate.tsx            # 9. Safe Route Navigation
 │   │   ├── ai-shield.tsx           # 10. AI Threat Shield
 │   │   ├── contacts.tsx            # 12. Emergency Contacts
