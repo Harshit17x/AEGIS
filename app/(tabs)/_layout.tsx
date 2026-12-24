@@ -14,14 +14,15 @@ export default function TabsLayout() {
           backgroundColor: Colors.backgroundElevated,
           borderTopColor: Colors.border,
           borderTopWidth: 1,
-          height: 64 + bottom,
-          paddingBottom: 8 + bottom,
-          paddingTop: 6,
+          height: 68 + bottom,
+          paddingBottom: 6 + bottom,
+          paddingTop: 4,
         },
         tabBarActiveTintColor: Colors.aiPurple,
         tabBarInactiveTintColor: Colors.textMuted,
         tabBarLabelStyle: {
           fontSize: 11,
+          lineHeight: 16,
           fontFamily: Fonts.semiBold,
         },
       }}
