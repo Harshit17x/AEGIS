@@ -44,14 +44,22 @@ function NavLinks({
   jump: Jump;
   vertical?: boolean;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const twoColumns = !vertical && width / fontScale < 385;
   return (
-    <View style={vertical ? styles.menuLinks : styles.links}>
+    <View
+      style={
+        vertical
+          ? styles.menuLinks
+          : [styles.links, twoColumns && styles.linkGrid]
+      }
+    >
       {(Object.keys(sections) as Section[]).map((section) => (
         <Pressable
           key={section}
           accessibilityRole="link"
           onPress={() => jump(section)}
-          style={styles.linkHit}
+          style={[styles.linkHit, twoColumns && styles.gridCell]}
         >
           {({ pressed, hovered }) => (
             <Text
@@ -213,6 +221,8 @@ const styles = StyleSheet.create({
     columnGap: 32,
   },
   linkHit: { minHeight: 44, justifyContent: 'center' },
+  linkGrid: { width: '100%', columnGap: 0 },
+  gridCell: { width: '50%', alignItems: 'center' },
   link: {
     color: Colors.textSecondary,
     fontFamily: Fonts.semiBold,
