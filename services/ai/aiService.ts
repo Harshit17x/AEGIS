@@ -11,9 +11,9 @@ export async function analyzeAreaRisk(params: {
 }): Promise<RiskAnalysisResult> {
   const localHour = new Date().getHours();
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
     const res = await fetch(`${AppConfig.aiBackendUrl}/api/v1/risk/analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -24,7 +24,6 @@ export async function analyzeAreaRisk(params: {
       }),
       signal: controller.signal,
     });
-    clearTimeout(timer);
 
     if (res.ok) {
       const data = await res.json();
@@ -41,6 +40,8 @@ export async function analyzeAreaRisk(params: {
     }
   } catch {
     // Fallback to transparent on-device contextual assessment when AI backend is offline
+  } finally {
+    clearTimeout(timer);
   }
 
   const isLateNight = localHour >= 22 || localHour <= 4;
@@ -65,9 +66,9 @@ export async function analyzeAudioDistress(params: {
   customKeywords: string[];
   sensitivity: AudioSensitivity;
 }): Promise<AudioAnalysisResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
     const res = await fetch(`${AppConfig.aiBackendUrl}/api/v1/audio/analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -79,7 +80,6 @@ export async function analyzeAudioDistress(params: {
       }),
       signal: controller.signal,
     });
-    clearTimeout(timer);
 
     if (res.ok) {
       const data = await res.json();
@@ -94,6 +94,8 @@ export async function analyzeAudioDistress(params: {
     }
   } catch {
     // On-device fallback heuristic
+  } finally {
+    clearTimeout(timer);
   }
 
   const thresholds: Record<AudioSensitivity, number> = {
