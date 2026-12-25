@@ -404,94 +404,57 @@ export const retryIncidentNotifications = onCall(async (request) => {
   };
 });
 
-export const cancelSOS = onCall(async (request) => {
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Authentication required.');
+// Read both documents before writing so a close cannot leave a usable link.
+async function finishSession(
+  uid: string,
+  id: string,
+  status: 'cancelled' | 'resolved' | 'arrived',
+  reason?: string
+) {
+  if (typeof id !== 'string' || !id || id.includes('/')) {
+    throw new HttpsError('invalid-argument', 'A valid record ID is required.');
   }
-
-  const uid = request.auth.uid;
-  const { incidentId, reason } = request.data as {
-    incidentId?: string;
-    reason?: string;
-  };
-  if (!incidentId) {
-    throw new HttpsError('invalid-argument', 'incidentId is required.');
-  }
-
-  const incidentRef = db.collection('emergency_incidents').doc(incidentId);
-  const incidentSnap = await incidentRef.get();
-  if (!incidentSnap.exists) {
-    throw new HttpsError('not-found', 'Incident not found.');
-  }
-
-  const incident = incidentSnap.data()!;
-  if (incident.userId !== uid) {
-    throw new HttpsError('permission-denied', 'Not authorized to cancel this incident.');
-  }
-
-  const now = admin.firestore.Timestamp.now();
-  await incidentRef.update({
-    status: 'cancelled',
-    cancellationReason: reason || 'User cancelled false alarm',
-    cancelledAt: now,
-    updatedAt: now,
-  });
-
-  if (incident.liveLocationSessionId) {
-    await db
-      .collection('live_locations')
-      .doc(incident.liveLocationSessionId)
-      .update({
-        isActive: false,
+  const isTrip = status === 'arrived';
+  const ref = db.collection(isTrip ? 'trip_sessions' : 'emergency_incidents').doc(id);
+  await db.runTransaction(async (transaction) => {
+    const record = (await transaction.get(ref)).data();
+    if (!record) throw new HttpsError('not-found', 'Record not found.');
+    if (record.userId !== uid) throw new HttpsError('permission-denied', 'Not your record.');
+    if (record.status !== 'active' && record.status !== status) {
+      throw new HttpsError('failed-precondition', 'This record has already been closed.');
+    }
+    const now = admin.firestore.Timestamp.now();
+    if (record.liveLocationSessionId) {
+      const sessionRef = db.collection('live_locations').doc(record.liveLocationSessionId);
+      const session = (await transaction.get(sessionRef)).data();
+      if (session) {
+        if (session.userId !== uid || (isTrip ? session.incidentId : session.incidentId !== id)) {
+          throw new HttpsError('permission-denied', 'The linked session does not match.');
+        }
+        transaction.update(sessionRef, { isActive: false, updatedAt: now });
+      }
+    }
+    if (record.status === 'active') {
+      transaction.update(ref, {
+        status,
+        [status + 'At']: now,
+        ...(status === 'cancelled' ? { cancellationReason: reason || 'False alarm' } : {}),
         updatedAt: now,
-      })
-      .catch(() => null);
-  }
+      });
+    }
+  });
+}
 
-  return { incidentId, status: 'cancelled' };
+export const cancelSOS = onCall(async ({auth, data}) => {
+  if (!auth) throw new HttpsError('unauthenticated', 'Authentication required.');
+  await finishSession(auth.uid, data?.incidentId, 'cancelled', data?.reason);
+  return { incidentId: data.incidentId, status: 'cancelled' };
 });
 
-export const resolveSOS = onCall(async (request) => {
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Authentication required.');
-  }
-
-  const uid = request.auth.uid;
-  const { incidentId } = request.data as { incidentId?: string };
-  if (!incidentId) {
-    throw new HttpsError('invalid-argument', 'incidentId is required.');
-  }
-
-  const incidentRef = db.collection('emergency_incidents').doc(incidentId);
-  const incidentSnap = await incidentRef.get();
-  if (!incidentSnap.exists) {
-    throw new HttpsError('not-found', 'Incident not found.');
-  }
-
-  const incident = incidentSnap.data()!;
-  if (incident.userId !== uid) {
-    throw new HttpsError('permission-denied', 'Not authorized to resolve this incident.');
-  }
-
-  const now = admin.firestore.Timestamp.now();
-  await incidentRef.update({
-    status: 'resolved',
-    resolvedAt: now,
-    updatedAt: now,
-  });
-
-  if (incident.liveLocationSessionId) {
-    await db
-      .collection('live_locations')
-      .doc(incident.liveLocationSessionId)
-      .update({
-        isActive: false,
-        updatedAt: now,
-      })
-      .catch(() => null);
-  }
-
-  return { incidentId, status: 'resolved' };
+export const resolveSOS = onCall(async ({auth, data}) => {
+  if (!auth) throw new HttpsError('unauthenticated', 'Authentication required.');
+  await finishSession(auth.uid, data?.incidentId, 'resolved');
+  return { incidentId: data.incidentId, status: 'resolved' };
 });
 
 export const getSharedLocation = onRequest(async (req, res) => {
@@ -520,6 +483,14 @@ export const getSharedLocation = onRequest(async (req, res) => {
     return;
   }
 
+  if (session.incidentId) {
+    const incident = (await db.collection('emergency_incidents').doc(session.incidentId).get()).data();
+    if (!incident || incident.status !== 'active' || incident.userId !== session.userId ||
+        incident.liveLocationSessionId !== sessionId) {
+      res.status(410).json({ error: 'This incident has ended.' });
+      return;
+    }
+  }
   const expiresAtMs = activeUntil(session);
   if (!expiresAtMs) {
     res.status(410).json({ error: 'This live location sharing session has expired or ended.' });
@@ -536,45 +507,8 @@ export const getSharedLocation = onRequest(async (req, res) => {
   });
 });
 
-export const notifyTripArrival = onCall(async (request) => {
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Authentication required.');
-  }
-
-  const uid = request.auth.uid;
-  const { tripId } = request.data as { tripId?: string };
-  if (!tripId) {
-    throw new HttpsError('invalid-argument', 'tripId is required.');
-  }
-
-  const tripRef = db.collection('trip_sessions').doc(tripId);
-  const tripSnap = await tripRef.get();
-  if (!tripSnap.exists) {
-    throw new HttpsError('not-found', 'Trip session not found.');
-  }
-
-  const trip = tripSnap.data()!;
-  if (trip.userId !== uid) {
-    throw new HttpsError('permission-denied', 'Not authorized.');
-  }
-
-  const now = admin.firestore.Timestamp.now();
-  await tripRef.update({
-    status: 'arrived',
-    arrivedAt: now,
-    updatedAt: now,
-  });
-
-  if (trip.liveLocationSessionId) {
-    await db
-      .collection('live_locations')
-      .doc(trip.liveLocationSessionId)
-      .update({
-        isActive: false,
-        updatedAt: now,
-      })
-      .catch(() => null);
-  }
-
-  return { tripId, status: 'arrived' };
+export const notifyTripArrival = onCall(async ({auth, data}) => {
+  if (!auth) throw new HttpsError('unauthenticated', 'Authentication required.');
+  await finishSession(auth.uid, data?.tripId, 'arrived');
+  return { tripId: data.tripId, status: 'arrived' };
 });

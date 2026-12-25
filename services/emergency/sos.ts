@@ -1,5 +1,5 @@
 import { httpsCallable } from 'firebase/functions';
-import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, runTransaction } from 'firebase/firestore';
 import {
   GeoPoint,
   NotificationSummary,
@@ -97,48 +97,49 @@ export async function triggerEmergencySOS(params: {
   throw new Error('Firebase Functions not initialized.');
 }
 
-export async function cancelEmergencySOS(
-  incidentId: string,
-  reason = 'User cancelled false alarm'
-): Promise<void> {
+async function finishSOS(incidentId: string, status: 'resolved' | 'cancelled', reason?: string) {
   const { functions, db } = getFirebaseServices();
+  if (!db) throw new Error('Unable to confirm that sharing stopped.');
   if (functions) {
     try {
-      const callable = httpsCallable(functions, 'cancelSOS');
-      await callable({ incidentId, reason });
+      await httpsCallable(functions, status === 'resolved' ? 'resolveSOS' : 'cancelSOS')({
+        incidentId, ...(reason ? { reason } : {}),
+      });
       return;
     } catch {
-      // Fallback to direct Firestore update permitted by security rules
+      // A failed callable must not leave its location link readable.
     }
   }
-  if (db) {
-    await updateDoc(doc(db, 'emergency_incidents', incidentId), {
-      status: 'cancelled',
-      cancellationReason: reason,
-      cancelledAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-  }
+  await runTransaction(db, async (transaction) => {
+    const incidentRef = doc(db, 'emergency_incidents', incidentId);
+    const incident = (await transaction.get(incidentRef)).data();
+    if (!incident || (incident.status !== 'active' && incident.status !== status)) {
+      throw new Error('Unable to close this incident. Refresh and try again.');
+    }
+    const now = Date.now();
+    if (incident.liveLocationSessionId) {
+      const session = doc(db, 'live_locations', incident.liveLocationSessionId);
+      const current = (await transaction.get(session)).data();
+      if (current?.incidentId !== incidentId) throw new Error('Unable to verify linked session.');
+      transaction.update(session, { isActive: false, updatedAt: now });
+    }
+    if (incident.status === 'active') {
+      transaction.update(incidentRef, {
+        status,
+        [status + 'At']: now,
+        ...(reason ? { cancellationReason: reason } : {}),
+        updatedAt: now,
+      });
+    }
+  });
 }
 
-export async function resolveEmergencySOS(incidentId: string): Promise<void> {
-  const { functions, db } = getFirebaseServices();
-  if (functions) {
-    try {
-      const callable = httpsCallable(functions, 'resolveSOS');
-      await callable({ incidentId });
-      return;
-    } catch {
-      // Fallback to direct Firestore update
-    }
-  }
-  if (db) {
-    await updateDoc(doc(db, 'emergency_incidents', incidentId), {
-      status: 'resolved',
-      resolvedAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-  }
+export function cancelEmergencySOS(incidentId: string, reason = 'User cancelled false alarm') {
+  return finishSOS(incidentId, 'cancelled', reason);
+}
+
+export function resolveEmergencySOS(incidentId: string) {
+  return finishSOS(incidentId, 'resolved');
 }
 
 export async function retryFailedNotifications(

@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, Linking, Share, StyleSheet, Text, View } from 'react-native';
 import { AegisButton } from '../../components/AegisButton';
 import { GlassCard } from '../../components/GlassCard';
@@ -37,23 +37,21 @@ export default function EmergencySOSScreen() {
     });
   };
 
-  const handleCancelFalseAlarm = () => {
-    Alert.alert(
-      'Cancel False Alarm?',
-      'This will mark the incident as cancelled and stop the active live location session.',
-      [
-        { text: 'Keep Active', style: 'cancel' },
-        {
-          text: 'Confirm Cancel',
-          style: 'destructive',
-          onPress: async () => {
-            await cancelSOS('User confirmed false alarm');
-            router.replace('/(tabs)/home');
-          },
-        },
-      ]
-    );
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [error, setError] = useState('');
+  const runAction = async (action: () => Promise<unknown>) => {
+    setError('');
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not confirm the change. Please retry.');
+    }
   };
+  const finish = (cancelled: boolean) => runAction(async () => {
+    if (cancelled) await cancelSOS('User confirmed false alarm');
+    else await resolveSOS();
+    router.replace('/(tabs)/home');
+  });
 
   const primaryContact = contacts.find((c) => c.isPrimary) || contacts[0];
 
@@ -67,6 +65,7 @@ export default function EmergencySOSScreen() {
         />
       </View>
 
+      {error ? <Text accessibilityRole="alert" style={styles.warnText}>{error}</Text> : null}
       {activeSOS ? (
         <>
           <GlassCard accent="sos" style={styles.card}>
@@ -95,7 +94,7 @@ export default function EmergencySOSScreen() {
             {activeSOS.notificationSummary.failed > 0 || !activeSOS.backendConfirmed ? (
               <AegisButton
                 title="Retry Failed Notifications"
-                onPress={retrySOSNotifications}
+                onPress={() => runAction(retrySOSNotifications)}
                 loading={sosLoading}
                 variant="secondary"
                 icon="refresh"
@@ -146,19 +145,23 @@ export default function EmergencySOSScreen() {
             ) : null}
           </GlassCard>
 
+          {confirmCancel && (
+            <Text style={styles.meta}>
+              Cancel this false alarm and disable the SOS location link?
+            </Text>
+          )}
           <View style={styles.rowBtns}>
             <AegisButton
-              title="Cancel False Alarm"
-              onPress={handleCancelFalseAlarm}
+              title={confirmCancel ? 'Confirm cancellation' : 'Cancel false alarm'}
+              disabled={sosLoading}
+              onPress={() => confirmCancel ? finish(true) : setConfirmCancel(true)}
               variant="dangerOutline"
               style={styles.flexBtn}
             />
             <AegisButton
-              title="Mark Safe / Resolve"
-              onPress={async () => {
-                await resolveSOS();
-                router.replace('/(tabs)/home');
-              }}
+              title={confirmCancel ? 'Keep SOS active' : 'Mark safe and resolve'}
+              disabled={sosLoading}
+              onPress={() => confirmCancel ? setConfirmCancel(false) : finish(false)}
               variant="primary"
               style={styles.flexBtn}
             />
@@ -172,7 +175,7 @@ export default function EmergencySOSScreen() {
           </Text>
           <AegisButton
             title="Trigger Emergency SOS Now"
-            onPress={() => activateSOS('manual')}
+            onPress={() => runAction(() => activateSOS('manual'))}
             loading={sosLoading}
             variant="sos"
             icon="alert-circle"

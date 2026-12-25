@@ -90,6 +90,7 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
     const unsubIncidents = subscribeIncidents(user.uid, (list) => {
       setIncidents(list);
       const ongoing = list.find((i) => i.status === 'active');
+      if (!ongoing) setActiveSOS(null);
       if (ongoing) {
         setActiveSOS((prev) =>
           prev && prev.incidentId === ongoing.id
