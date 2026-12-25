@@ -168,11 +168,13 @@ export function subscribeIncidents(
 }
 
 export async function fetchIncidentNotificationLogs(
+  userId: string,
   incidentId: string
 ): Promise<NotificationLog[]> {
   const db = requireDb();
   const q = query(
     collection(db, 'notification_logs'),
+    where('userId', '==', userId),
     where('incidentId', '==', incidentId),
     orderBy('createdAt', 'desc')
   );

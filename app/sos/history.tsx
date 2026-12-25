@@ -5,15 +5,24 @@ import { PageHeading } from '../../components/page-heading';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Colors, Spacing, Typography } from '../../constants/theme';
+import { useAuth } from '../../context/AuthContext';
 import { useSafety } from '../../context/SafetyContext';
 import { fetchIncidentNotificationLogs } from '../../services/firebase/firestore';
 import { NotificationLog } from '../../types';
-import { formatAlertStatus, formatCoordinates, formatTimestamp } from '../../utils/format';
+import {
+  formatAlertStatus,
+  formatCoordinates,
+  formatTimestamp,
+} from '../../utils/format';
 
 export default function IncidentHistoryScreen() {
   const { incidents } = useSafety();
+  const { user } = useAuth();
+  const [failed, setFailed] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [logsByIncident, setLogsByIncident] = useState<Record<string, NotificationLog[]>>({});
+  const [logsByIncident, setLogsByIncident] = useState<
+    Record<string, NotificationLog[]>
+  >({});
 
   const toggleExpand = async (incidentId: string) => {
     if (expandedId === incidentId) {
@@ -21,9 +30,13 @@ export default function IncidentHistoryScreen() {
       return;
     }
     setExpandedId(incidentId);
-    if (!logsByIncident[incidentId]) {
-      const logs = await fetchIncidentNotificationLogs(incidentId).catch(() => []);
+    if (!user) return;
+    setFailed(null);
+    try {
+      const logs = await fetchIncidentNotificationLogs(user.uid, incidentId);
       setLogsByIncident((prev) => ({ ...prev, [incidentId]: logs }));
+    } catch {
+      setFailed(incidentId);
     }
   };
 
@@ -34,7 +47,8 @@ export default function IncidentHistoryScreen() {
       {incidents.length === 0 ? (
         <GlassCard>
           <Text style={styles.empty}>
-            No SOS incidents recorded yet. All triggered, cancelled, and resolved alerts will appear here.
+            No SOS incidents recorded yet. All triggered, cancelled, and
+            resolved alerts will appear here.
           </Text>
         </GlassCard>
       ) : (
@@ -43,10 +57,10 @@ export default function IncidentHistoryScreen() {
             inc.status === 'active'
               ? 'danger'
               : inc.status === 'resolved'
-              ? 'safe'
-              : 'warning';
+                ? 'safe'
+                : 'warning';
           const isOpen = expandedId === inc.id;
-          const logs = logsByIncident[inc.id] || [];
+          const logs = logsByIncident[inc.id];
 
           return (
             <Pressable key={inc.id} onPress={() => toggleExpand(inc.id)}>
@@ -63,7 +77,11 @@ export default function IncidentHistoryScreen() {
                 <Text style={styles.meta}>
                   Location:{' '}
                   {inc.location
-                    ? inc.location.address || formatCoordinates(inc.location.latitude, inc.location.longitude)
+                    ? inc.location.address ||
+                      formatCoordinates(
+                        inc.location.latitude,
+                        inc.location.longitude,
+                      )
                     : 'Unavailable at the time of the alert'}
                 </Text>
                 <Text style={styles.meta}>
@@ -79,8 +97,17 @@ export default function IncidentHistoryScreen() {
                 {isOpen ? (
                   <View style={styles.logsBox}>
                     <Text style={styles.logsTitle}>Notification status</Text>
-                    {logs.length === 0 ? (
-                      <Text style={styles.meta}>No notification logs recorded for this incident.</Text>
+                    {failed === inc.id ? (
+                      <Text accessibilityRole="alert" style={styles.meta}>
+                        Unable to load notifications. Reopen this incident to
+                        retry.
+                      </Text>
+                    ) : !logs ? (
+                      <Text style={styles.meta}>Loading notifications…</Text>
+                    ) : logs.length === 0 ? (
+                      <Text style={styles.meta}>
+                        No notification logs recorded for this incident.
+                      </Text>
                     ) : (
                       logs.map((log) => (
                         <View key={log.id} style={styles.logRow}>
@@ -98,7 +125,9 @@ export default function IncidentHistoryScreen() {
                               },
                             ]}
                           >
-                            {log.status === 'delivered' ? 'ACCEPTED' : log.status.toUpperCase()}
+                            {log.status === 'delivered'
+                              ? 'ACCEPTED'
+                              : log.status.toUpperCase()}
                           </Text>
                         </View>
                       ))

@@ -5,6 +5,11 @@ const { randomUUID } = require('node:crypto');
 const { initializeApp, deleteApp } = require('firebase/app');
 const {
   getFirestore,
+  collection,
+  where,
+  query,
+  getDocs,
+  orderBy,
   connectFirestoreEmulator,
   doc,
   setDoc,
@@ -235,4 +240,19 @@ test('an unconfirmed incident retries once under the same ID and cannot be reope
   await assert.rejects(call(api.triggerSOS, { incidentId, ...point }, user), {
     code: 'failed-precondition',
   });
+});
+
+test('the notification history query is authorized for its owner', async () => {
+  await contact(uid, true);
+  const { incidentId } = await call(api.triggerSOS, point);
+  const logs = await getDocs(
+    query(
+      collection(store, 'notification_logs'),
+      where('userId', '==', uid),
+      where('incidentId', '==', incidentId),
+      orderBy('createdAt', 'desc'),
+    ),
+  );
+  assert.ok(logs.size > 0);
+  assert.ok(logs.docs.every((log) => log.data().userId === uid));
 });
