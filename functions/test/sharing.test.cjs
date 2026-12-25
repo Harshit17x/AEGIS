@@ -277,3 +277,14 @@ test('a signed-out viewer sees only an active shared position and loses access o
     code: 'failed-precondition',
   });
 });
+
+test('arrival revokes only the link belonging to that trip', async () => {
+  const first = await call(api.startLiveShare, { initialLocation: point });
+  const later = await call(api.startLiveShare, { initialLocation: point });
+  const trip = await db
+    .collection('trip_sessions')
+    .add({ userId: uid, status: 'active', liveLocationSessionId: first.id });
+  await call(api.notifyTripArrival, { tripId: trip.id });
+  assert.equal((await read(first.id, first.shareToken)).code, 410);
+  assert.equal((await read(later.id, later.shareToken)).code, 200);
+});

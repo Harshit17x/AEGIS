@@ -70,7 +70,10 @@ interface SafetyContextValue {
   resolveSOS: () => Promise<void>;
   retrySOSNotifications: () => Promise<void>;
   startLiveSharing: (durationHours?: number) => Promise<LiveLocationSession>;
-  stopLiveSharing: () => Promise<void>;
+  stopLiveSharing: (
+    sessionId?: string,
+    alreadyRevoked?: boolean,
+  ) => Promise<void>;
 }
 
 const SafetyContext = createContext<SafetyContextValue | null>(null);
@@ -313,13 +316,16 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
     [user, settings.locationSharingDefaultHours, liveSession],
   );
 
-  const stopLiveSharing = useCallback(async () => {
-    if (!liveSession) return;
-    // Keep the link and stop control visible until revocation is acknowledged.
-    await stopLiveLocationSession(liveSession.id);
-    setLiveSession(null);
-    setSharingError('');
-  }, [liveSession]);
+  const stopLiveSharing = useCallback(
+    async (sessionId = liveSession?.id, alreadyRevoked = false) => {
+      if (!sessionId) return;
+      // Only clear the link whose revocation was acknowledged.
+      if (!alreadyRevoked) await stopLiveLocationSession(sessionId);
+      setLiveSession((current) => (current?.id === sessionId ? null : current));
+      if (liveSession?.id === sessionId) setSharingError('');
+    },
+    [liveSession],
+  );
 
   useEffect(() => {
     if (!liveSession || liveSession.userId !== user?.uid) return;

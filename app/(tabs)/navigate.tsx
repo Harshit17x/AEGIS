@@ -1,13 +1,6 @@
 import { httpsCallable } from 'firebase/functions';
 import React, { useState } from 'react';
-import {
-  Alert,
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, {
   Marker,
   Polyline,
@@ -47,7 +40,11 @@ export default function SafeRouteNavigationScreen() {
   >(null);
   const [routes, setRoutes] = useState<RouteOption[]>([]);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
-  const [activeTripId, setActiveTripId] = useState<string | null>(null);
+  const [activeTrip, setActiveTrip] = useState<{
+    id: string;
+    sessionId: string;
+  } | null>(null);
+  const [tripError, setTripError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const configured = isGoogleMapsConfigured();
@@ -87,15 +84,18 @@ export default function SafeRouteNavigationScreen() {
 
   const handleStartTrip = async () => {
     if (!user || !currentLocation || !destination || !selectedRoute) return;
+    setTripError('');
+    let startedId: string | undefined;
     setLoading(true);
     try {
       const session = await startLiveSharing(
         settings.locationSharingDefaultHours,
       );
+      startedId = session.id;
       const now = Date.now();
       const tripId = await createTripSession({
         userId: user.uid,
-        origin: currentLocation,
+        origin: session.currentLocation,
         destination,
         routeSummary: selectedRoute.summary,
         distanceMeters: selectedRoute.distanceMeters,
@@ -111,44 +111,55 @@ export default function SafeRouteNavigationScreen() {
         estimatedArrivalAt: now + selectedRoute.durationSeconds * 1000,
         updatedAt: now,
       });
-      setActiveTripId(tripId);
-      await sendLocalSafetyNotification(
+      setActiveTrip({ id: tripId, sessionId: session.id });
+      void sendLocalSafetyNotification(
         'Safe Trip Started',
         `Live tracking active toward ${destination.name}.`,
-      );
+      ).catch(() => null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to start trip.';
-      Alert.alert('Trip Error', msg);
+      if (startedId) {
+        try {
+          await stopLiveSharing(startedId);
+        } catch {
+          setTripError(
+            'The trip could not start. Check Live Location to stop the link.',
+          );
+          return;
+        }
+      }
+      setTripError(
+        err instanceof Error ? err.message : 'Failed to start trip.',
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handleMarkArrived = async () => {
-    if (!activeTripId) return;
+    if (!activeTrip) return;
     setLoading(true);
+    setTripError('');
     try {
       const { functions } = getFirebaseServices();
-      if (functions) {
-        await httpsCallable(
-          functions,
-          'notifyTripArrival',
-        )({ tripId: activeTripId }).catch(() =>
-          updateTripStatus(activeTripId, 'arrived'),
-        );
-      } else {
-        await updateTripStatus(activeTripId, 'arrived');
-      }
-      await stopLiveSharing();
-      setActiveTripId(null);
-      await sendLocalSafetyNotification(
-        'Arrived Safely',
-        'Your trip has been marked arrived and live sharing stopped.',
-      );
-      Alert.alert(
-        'Arrived Safely',
-        'Trip completed and live location sharing stopped.',
-      );
+      const { id, sessionId } = activeTrip;
+      const confirmed = functions
+        ? await httpsCallable(
+            functions,
+            'notifyTripArrival',
+          )({ tripId: id }).then(
+            () => true,
+            () => false,
+          )
+        : false;
+      await stopLiveSharing(sessionId, confirmed);
+      if (!confirmed) await updateTripStatus(id, 'arrived');
+      setActiveTrip(null);
+      void sendLocalSafetyNotification(
+        'Arrived safely',
+        'Your trip has ended and its location link is off.',
+      ).catch(() => null);
+    } catch {
+      setTripError('Could not confirm arrival and link closure. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -162,9 +173,9 @@ export default function SafeRouteNavigationScreen() {
         <Text style={styles.title}>Plan a route</Text>
         <StatusBadge
           label={
-            activeTripId ? 'Trip active' : configured ? 'Ready' : 'Unavailable'
+            activeTrip ? 'Trip active' : configured ? 'Ready' : 'Unavailable'
           }
-          tone={activeTripId ? 'safe' : 'neutral'}
+          tone={activeTrip ? 'safe' : 'neutral'}
         />
       </View>
 
@@ -268,9 +279,19 @@ export default function SafeRouteNavigationScreen() {
         );
       })}
 
-      {selectedRoute && !activeTripId ? (
+      {tripError ? (
+        <Text accessibilityRole="alert" style={styles.warnTitle}>
+          {tripError}
+        </Text>
+      ) : null}
+      {selectedRoute && !activeTrip ? (
         <AegisButton
-          title="Start Trip & Share Live Location"
+          title={
+            user
+              ? 'Start trip and create a sharing link'
+              : 'Sign in to start a trip'
+          }
+          disabled={!user}
           onPress={handleStartTrip}
           loading={loading}
           variant="ai"
@@ -278,7 +299,7 @@ export default function SafeRouteNavigationScreen() {
         />
       ) : null}
 
-      {activeTripId ? (
+      {activeTrip ? (
         <AegisButton
           title="Mark Arrived & Stop Sharing"
           onPress={handleMarkArrived}
