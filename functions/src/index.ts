@@ -620,36 +620,26 @@ export const resolveSOS = onCall(async ({ auth, data }) => {
   return { incidentId: data.incidentId, status: 'resolved' };
 });
 
-export const getSharedLocation = onRequest(async (req, res) => {
-  res.set('Cache-Control', 'private, no-store');
-  if (req.method !== 'GET') {
-    res.status(405).set('Allow', 'GET').end();
-    return;
+// Both the legacy HTTP reader and the app viewer enforce the same link checks.
+async function readShare(sessionId: unknown, token: unknown) {
+  if (
+    typeof sessionId !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId) ||
+    typeof token !== 'string' ||
+    !token
+  ) {
+    throw new HttpsError(
+      'invalid-argument',
+      'A valid session and token are required.',
+    );
   }
-  const sessionId =
-    typeof req.query.session === 'string' ? req.query.session : '';
-  const token = typeof req.query.token === 'string' ? req.query.token : '';
-
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId) || !token) {
-    res.status(400).json({ error: 'Missing session or token parameter.' });
-    return;
-  }
-
-  const sessionSnap = await db
-    .collection('live_locations')
-    .doc(sessionId)
-    .get();
-  if (!sessionSnap.exists) {
-    res.status(404).json({ error: 'Location sharing session not found.' });
-    return;
-  }
-
-  const session = sessionSnap.data()!;
+  const session = (
+    await db.collection('live_locations').doc(sessionId).get()
+  ).data();
+  if (!session) throw new HttpsError('not-found', 'Session not found.');
   if (session.shareToken !== token) {
-    res.status(403).json({ error: 'Invalid sharing token.' });
-    return;
+    throw new HttpsError('permission-denied', 'Invalid sharing link.');
   }
-
   if (session.incidentId) {
     const incident = (
       await db.collection('emergency_incidents').doc(session.incidentId).get()
@@ -660,30 +650,57 @@ export const getSharedLocation = onRequest(async (req, res) => {
       incident.userId !== session.userId ||
       incident.liveLocationSessionId !== sessionId
     ) {
-      res.status(410).json({ error: 'This incident has ended.' });
-      return;
+      throw new HttpsError('failed-precondition', 'This incident has ended.');
     }
   }
-  const expiresAtMs = activeUntil(session);
-  if (!expiresAtMs) {
-    res
-      .status(410)
-      .json({
-        error: 'This live location sharing session has expired or ended.',
-      });
-    return;
+  const expiresAt = activeUntil(session);
+  const point = alertLocation({
+    ...session.currentLocation,
+    locationAvailable: true,
+  });
+  if (!expiresAt || !point) {
+    throw new HttpsError(
+      'failed-precondition',
+      'This session has expired or ended.',
+    );
   }
-
-  res.status(200).json({
+  const { latitude, longitude, accuracy } = point;
+  return {
     sessionId,
-    isActive: session.isActive,
-    currentLocation: session.currentLocation,
+    isActive: true,
+    expiresAt,
+    currentLocation: {
+      latitude,
+      longitude,
+      accuracy,
+      timestamp: epochMillis(session.currentLocation.timestamp),
+    },
     trailCount: Array.isArray(session.trail) ? session.trail.length : 0,
     updatedAt:
       epochMillis(session.updatedAt) ??
-      epochMillis(session.currentLocation?.timestamp),
-    expiresAt: expiresAtMs,
-  });
+      epochMillis(session.currentLocation.timestamp),
+  };
+}
+
+// The callable passes the token in the request body and supports a signed-out browser.
+export const viewLiveShare = onCall(({ data }) =>
+  readShare(data?.session, data?.token),
+);
+
+export const getSharedLocation = onRequest(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (req.method !== 'GET') {
+    res.status(405).set('Allow', 'GET').end();
+    return;
+  }
+  try {
+    res.status(200).json(await readShare(req.query.session, req.query.token));
+  } catch (err) {
+    if (!(err instanceof HttpsError)) throw err;
+    const status =
+      err.code === 'failed-precondition' ? 410 : err.httpErrorCode.status;
+    res.status(status).json({ error: err.message });
+  }
 });
 
 export const notifyTripArrival = onCall(async ({ auth, data }) => {

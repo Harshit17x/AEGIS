@@ -256,3 +256,24 @@ test('the notification history query is authorized for its owner', async () => {
   assert.ok(logs.size > 0);
   assert.ok(logs.docs.every((log) => log.data().userId === uid));
 });
+
+test('a signed-out viewer sees only an active shared position and loses access on stop', async () => {
+  const result = await call(api.startLiveShare, {
+    initialLocation: point,
+    durationHours: 1,
+  });
+  const data = { session: result.id, token: result.shareToken };
+  const view = await api.viewLiveShare.run({ data });
+  assert.equal(view.currentLocation.longitude, point.longitude);
+  assert.equal(view.userId, undefined);
+  assert.equal(view.shareToken, undefined);
+  assert.equal(view.trail, undefined);
+  await assert.rejects(
+    api.viewLiveShare.run({ data: { ...data, token: 'invalid' } }),
+    { code: 'permission-denied' },
+  );
+  await updateDoc(doc(store, 'live_locations', result.id), { isActive: false });
+  await assert.rejects(api.viewLiveShare.run({ data }), {
+    code: 'failed-precondition',
+  });
+});

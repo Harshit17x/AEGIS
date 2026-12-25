@@ -31,9 +31,9 @@ export default function LiveLocationScreen() {
     if (user) void refreshLocation();
   }, [refreshLocation, user]);
 
-  const shareUrl = liveSession
-    ? liveSession.shareUrl || `${AppConfig.shareBaseUrl}?session=${liveSession.id}&token=${liveSession.shareToken}`
-    : '';
+  const shareUrl = liveSession && AppConfig.shareBaseUrl
+    ? `${AppConfig.shareBaseUrl}?session=${liveSession.id}&token=${liveSession.shareToken}`
+    : liveSession?.shareUrl;
 
   const handleToggleSharing = async () => {
     setLoading(true);
