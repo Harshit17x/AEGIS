@@ -22,7 +22,7 @@ interface NotificationDeliveryResult {
   contactId: string;
   contactName: string;
   channel: 'fcm' | 'sms_webhook';
-  status: 'delivered' | 'failed';
+  status: 'accepted' | 'failed';
   errorMessage?: string;
   providerMessageId?: string;
 }
@@ -78,7 +78,7 @@ async function dispatchContactNotification(
         contactId,
         contactName: contact.name || 'Trusted Contact',
         channel: 'fcm',
-        status: 'delivered',
+        status: 'accepted',
         providerMessageId: messageId,
       };
     } catch (err: unknown) {
@@ -134,7 +134,7 @@ async function dispatchContactNotification(
         contactId,
         contactName: contact.name || 'Trusted Contact',
         channel: 'sms_webhook',
-        status: 'delivered',
+        status: 'accepted',
         providerMessageId: data.messageId || 'webhook-accepted',
       };
     } catch (err: unknown) {
@@ -333,6 +333,7 @@ export const triggerSOS = onCall(async (request) => {
       notificationSummary: {
         total: contactsSnap.size,
         sent: 0,
+        accepted: 0,
         delivered: 0,
         failed: 0,
         pending: contactsSnap.size,
@@ -373,15 +374,16 @@ export const triggerSOS = onCall(async (request) => {
     });
   }
 
-  const delivered = deliveryResults.filter(
-    (r) => r.status === 'delivered',
+  const accepted = deliveryResults.filter(
+    (r) => r.status === 'accepted',
   ).length;
   const failed = deliveryResults.filter((r) => r.status === 'failed').length;
 
   const notificationSummary = {
     total: deliveryResults.length,
-    sent: delivered,
-    delivered,
+    sent: accepted,
+    accepted,
+    delivered: 0,
     failed,
     pending: 0,
   };
@@ -463,7 +465,7 @@ export const retryIncidentNotifications = onCall(async (request) => {
     ? (userDoc.data()?.displayName as string) || 'AEGIS User'
     : 'AEGIS User';
 
-  let newlyDelivered = 0;
+  let newlyAccepted = 0;
   const now = admin.firestore.Timestamp.now();
 
   for (const logDoc of failedLogsSnap.docs) {
@@ -503,8 +505,8 @@ export const retryIncidentNotifications = onCall(async (request) => {
       },
     );
 
-    if (result.status === 'delivered') {
-      newlyDelivered++;
+    if (result.status === 'accepted') {
+      newlyAccepted++;
     }
 
     await logDoc.ref.update({
@@ -522,19 +524,22 @@ export const retryIncidentNotifications = onCall(async (request) => {
     .where('incidentId', '==', incidentId)
     .get();
 
-  let delivered = 0;
+  let accepted = 0;
   let failed = 0;
   allLogsSnap.forEach((doc) => {
-    if (doc.data().status === 'delivered') delivered++;
+    // Legacy records used "delivered" for the provider's acknowledgement.
+    if (doc.data().status === 'accepted' || doc.data().status === 'delivered')
+      accepted++;
     else if (doc.data().status === 'failed') failed++;
   });
 
   const notificationSummary = {
     total: allLogsSnap.size,
-    sent: delivered,
-    delivered,
+    sent: accepted,
+    accepted,
+    delivered: 0,
     failed,
-    pending: allLogsSnap.size - delivered - failed,
+    pending: allLogsSnap.size - accepted - failed,
   };
 
   await incidentRef.update({
@@ -544,7 +549,7 @@ export const retryIncidentNotifications = onCall(async (request) => {
 
   return {
     incidentId,
-    newlyDelivered,
+    newlyAccepted,
     notificationSummary,
   };
 });

@@ -41,12 +41,16 @@ export function formatCallTimer(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-// Cloud Functions records provider acceptance in the delivered field.
+// Older summaries used "delivered" when a provider accepted the message.
+export function acceptedCount(summary: NotificationSummary) {
+  return summary.accepted ?? summary.delivered;
+}
+
 export function formatAlertStatus(summary: NotificationSummary): string {
-  const { total, delivered, failed, pending } = summary;
+  const { total, failed, pending } = summary;
   if (!total) return pending ? 'Dispatch unconfirmed' : 'No contacts to notify';
   return [
-    `${delivered} of ${total} accepted by provider`,
+    `${acceptedCount(summary)} of ${total} accepted by provider`,
     failed ? `${failed} failed` : null,
     pending ? `${pending} pending` : null,
   ]

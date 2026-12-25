@@ -42,6 +42,7 @@ describe('AEGIS Validation & Formatting Utilities', () => {
 
   test('reports provider acceptance and failures without claiming receipt', () => {
     const partial = { total: 3, sent: 1, delivered: 1, failed: 1, pending: 1 };
+    expect(formatAlertStatus({ ...partial, accepted: 1, delivered: 0 })).toBe(formatAlertStatus(partial));
     expect(formatAlertStatus(partial)).toBe('1 of 3 accepted by provider · 1 failed · 1 pending');
   });
 

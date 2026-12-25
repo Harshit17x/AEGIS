@@ -72,6 +72,7 @@ export async function triggerEmergencySOS(params: {
       const pendingSummary: NotificationSummary = {
         total: 0,
         sent: 0,
+        accepted: 0,
         delivered: 0,
         failed: 0,
         pending: 1,
@@ -169,7 +170,7 @@ export function resolveEmergencySOS(incidentId: string) {
 export async function retryFailedNotifications(
   incidentId: string,
 ): Promise<{
-  newlyDelivered: number;
+  newlyAccepted: number;
   notificationSummary: NotificationSummary;
 }> {
   const { functions } = getFirebaseServices();
@@ -178,7 +179,7 @@ export async function retryFailedNotifications(
   }
   const callable = httpsCallable<
     { incidentId: string },
-    { newlyDelivered: number; notificationSummary: NotificationSummary }
+    { newlyAccepted: number; notificationSummary: NotificationSummary }
   >(functions, 'retryIncidentNotifications');
   const res = await callable({ incidentId });
   return res.data;

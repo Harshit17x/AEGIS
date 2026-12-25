@@ -119,13 +119,15 @@ export default function IncidentHistoryScreen() {
                               styles.logStatus,
                               {
                                 color:
+                                  log.status === 'accepted' ||
                                   log.status === 'delivered'
                                     ? Colors.success
                                     : Colors.sosRed,
                               },
                             ]}
                           >
-                            {log.status === 'delivered'
+                            {log.status === 'accepted' ||
+                            log.status === 'delivered'
                               ? 'ACCEPTED'
                               : log.status.toUpperCase()}
                           </Text>

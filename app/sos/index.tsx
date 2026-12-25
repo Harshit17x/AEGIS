@@ -9,7 +9,11 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Colors, Spacing, Typography } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { useSafety } from '../../context/SafetyContext';
-import { formatAlertStatus, formatCoordinates } from '../../utils/format';
+import {
+  acceptedCount,
+  formatAlertStatus,
+  formatCoordinates,
+} from '../../utils/format';
 
 export default function EmergencySOSScreen() {
   const router = useRouter();
@@ -96,7 +100,7 @@ export default function EmergencySOSScreen() {
                 {formatAlertStatus(activeSOS.notificationSummary)}
               </Text>
               <Text style={styles.deliverySub}>
-                {activeSOS.notificationSummary.delivered > 0
+                {acceptedCount(activeSOS.notificationSummary) > 0
                   ? 'Call your contacts to confirm they received the alert.'
                   : 'No alerts confirmed. Call directly if needed.'}
               </Text>

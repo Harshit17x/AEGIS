@@ -103,7 +103,9 @@ test('missing GPS still sends SOS without creating a session', async () => {
     { locationAvailable: false, latitude: null, longitude: null },
     user,
   );
-  assert.equal(result.notificationSummary.delivered, 1);
+  assert.equal(result.notificationSummary.accepted, 1);
+  assert.equal(result.notificationSummary.delivered, 0);
+  assert.equal(result.deliveryResults[0].status, 'accepted');
   assert.equal(result.shareUrl, '');
   assert.match(messages.at(-1), /Location unavailable/);
   assert.doesNotMatch(messages.at(-1), /0\.00000|token=/);
@@ -123,7 +125,7 @@ test('initial dispatch and retries use current contact permission', async () => 
     { incidentId: result.incidentId },
     user,
   );
-  assert.equal(response.newlyDelivered, 1);
+  assert.equal(response.newlyAccepted, 1);
   assert.doesNotMatch(messages.at(-1), /27\.25|74\.5|token=/);
   const redacted = await call(api.triggerSOS, point, user);
   assert.equal(redacted.shareUrl, '');
