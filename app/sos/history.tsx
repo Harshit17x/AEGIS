@@ -1,21 +1,28 @@
-import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { AegisButton } from '../../components/AegisButton';
 import { GlassCard } from '../../components/GlassCard';
+import { PageHeading } from '../../components/page-heading';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Colors, Spacing, Typography } from '../../constants/theme';
+import { useAuth } from '../../context/AuthContext';
 import { useSafety } from '../../context/SafetyContext';
 import { fetchIncidentNotificationLogs } from '../../services/firebase/firestore';
 import { NotificationLog } from '../../types';
-import { formatCoordinates, formatTimestamp } from '../../utils/format';
+import {
+  formatAlertStatus,
+  formatCoordinates,
+  formatTimestamp,
+} from '../../utils/format';
 
 export default function IncidentHistoryScreen() {
-  const router = useRouter();
   const { incidents } = useSafety();
+  const { user } = useAuth();
+  const [failed, setFailed] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [logsByIncident, setLogsByIncident] = useState<Record<string, NotificationLog[]>>({});
+  const [logsByIncident, setLogsByIncident] = useState<
+    Record<string, NotificationLog[]>
+  >({});
 
   const toggleExpand = async (incidentId: string) => {
     if (expandedId === incidentId) {
@@ -23,28 +30,25 @@ export default function IncidentHistoryScreen() {
       return;
     }
     setExpandedId(incidentId);
-    if (!logsByIncident[incidentId]) {
-      const logs = await fetchIncidentNotificationLogs(incidentId).catch(() => []);
+    if (!user) return;
+    setFailed(null);
+    try {
+      const logs = await fetchIncidentNotificationLogs(user.uid, incidentId);
       setLogsByIncident((prev) => ({ ...prev, [incidentId]: logs }));
+    } catch {
+      setFailed(incidentId);
     }
   };
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <Text style={styles.title}>Incident History</Text>
-        <AegisButton
-          title="Back"
-          onPress={() => router.back()}
-          variant="ghost"
-          style={styles.backBtn}
-        />
-      </View>
+      <PageHeading title="Incident History" />
 
       {incidents.length === 0 ? (
         <GlassCard>
           <Text style={styles.empty}>
-            No SOS incidents recorded yet. All triggered, cancelled, and resolved alerts will appear here.
+            No SOS incidents recorded yet. All triggered, cancelled, and
+            resolved alerts will appear here.
           </Text>
         </GlassCard>
       ) : (
@@ -53,10 +57,10 @@ export default function IncidentHistoryScreen() {
             inc.status === 'active'
               ? 'danger'
               : inc.status === 'resolved'
-              ? 'safe'
-              : 'warning';
+                ? 'safe'
+                : 'warning';
           const isOpen = expandedId === inc.id;
-          const logs = logsByIncident[inc.id] || [];
+          const logs = logsByIncident[inc.id];
 
           return (
             <Pressable key={inc.id} onPress={() => toggleExpand(inc.id)}>
@@ -72,15 +76,17 @@ export default function IncidentHistoryScreen() {
                 </View>
                 <Text style={styles.meta}>
                   Location:{' '}
-                  {inc.location.address ||
-                    formatCoordinates(inc.location.latitude, inc.location.longitude)}
+                  {inc.location
+                    ? inc.location.address ||
+                      formatCoordinates(
+                        inc.location.latitude,
+                        inc.location.longitude,
+                      )
+                    : 'Unavailable at the time of the alert'}
                 </Text>
                 <Text style={styles.meta}>
                   Trigger: {inc.triggerMethod} • Notifications:{' '}
-                  {inc.notificationSummary.delivered}/{inc.notificationSummary.total} delivered
-                  {inc.notificationSummary.failed > 0
-                    ? ` (${inc.notificationSummary.failed} failed)`
-                    : ''}
+                  {formatAlertStatus(inc.notificationSummary)}
                 </Text>
                 {inc.cancellationReason ? (
                   <Text style={styles.cancelText}>
@@ -90,9 +96,18 @@ export default function IncidentHistoryScreen() {
 
                 {isOpen ? (
                   <View style={styles.logsBox}>
-                    <Text style={styles.logsTitle}>Notification Delivery Logs</Text>
-                    {logs.length === 0 ? (
-                      <Text style={styles.meta}>No delivery logs recorded for this incident.</Text>
+                    <Text style={styles.logsTitle}>Notification status</Text>
+                    {failed === inc.id ? (
+                      <Text accessibilityRole="alert" style={styles.meta}>
+                        Unable to load notifications. Reopen this incident to
+                        retry.
+                      </Text>
+                    ) : !logs ? (
+                      <Text style={styles.meta}>Loading notifications…</Text>
+                    ) : logs.length === 0 ? (
+                      <Text style={styles.meta}>
+                        No notification logs recorded for this incident.
+                      </Text>
                     ) : (
                       logs.map((log) => (
                         <View key={log.id} style={styles.logRow}>
@@ -104,13 +119,17 @@ export default function IncidentHistoryScreen() {
                               styles.logStatus,
                               {
                                 color:
+                                  log.status === 'accepted' ||
                                   log.status === 'delivered'
                                     ? Colors.success
                                     : Colors.sosRed,
                               },
                             ]}
                           >
-                            {log.status.toUpperCase()}
+                            {log.status === 'accepted' ||
+                            log.status === 'delivered'
+                              ? 'ACCEPTED'
+                              : log.status.toUpperCase()}
                           </Text>
                         </View>
                       ))
@@ -127,18 +146,6 @@ export default function IncidentHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    ...Typography.h1,
-  },
-  backBtn: {
-    minHeight: 36,
-    paddingHorizontal: Spacing.sm,
-  },
   empty: {
     ...Typography.body,
   },
@@ -146,6 +153,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   rowBetween: {
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -176,6 +185,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   logName: {
+    flex: 1,
+    marginRight: Spacing.sm,
     color: Colors.textPrimary,
     fontSize: 12,
   },

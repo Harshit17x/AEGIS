@@ -1,6 +1,6 @@
 export type IncidentStatus = 'countdown' | 'active' | 'cancelled' | 'resolved';
 export type TriggerMethod = 'sos_button' | 'gesture' | 'audio_guard' | 'manual';
-export type NotificationStatus = 'queued' | 'sent' | 'delivered' | 'failed';
+export type NotificationStatus = 'queued' | 'sent' | 'accepted' | 'delivered' | 'failed';
 export type RiskLevel = 'low' | 'moderate' | 'high' | 'elevated_caution' | 'unknown';
 export type AudioSensitivity = 'low' | 'medium' | 'high';
 
@@ -65,6 +65,7 @@ export interface EmergencyContact {
 export interface NotificationSummary {
   total: number;
   sent: number;
+  accepted?: number;
   delivered: number;
   failed: number;
   pending: number;
@@ -75,7 +76,8 @@ export interface EmergencyIncident {
   userId: string;
   status: IncidentStatus;
   triggerMethod: TriggerMethod;
-  location: GeoPoint;
+  location: GeoPoint | null;
+  shareExpiresAt?: number | null;
   liveLocationSessionId?: string;
   shareToken?: string;
   shareUrl?: string;

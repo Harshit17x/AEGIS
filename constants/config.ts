@@ -10,7 +10,7 @@ export const AppConfig = {
   googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '',
   functionsUrl: process.env.EXPO_PUBLIC_FIREBASE_FUNCTIONS_URL || '',
   aiBackendUrl: process.env.EXPO_PUBLIC_AI_BACKEND_URL || 'http://10.0.2.2:8000',
-  shareBaseUrl: process.env.EXPO_PUBLIC_SHARE_BASE_URL || 'https://aegis-safety.web.app/live',
+  shareBaseUrl: process.env.EXPO_PUBLIC_SHARE_BASE_URL || '',
   defaultEmergencyNumber: process.env.EXPO_PUBLIC_DEFAULT_EMERGENCY_NUMBER || '112',
 } as const;
 

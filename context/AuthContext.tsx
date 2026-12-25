@@ -44,7 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<UserSettings>(getDefaultUserSettings('guest'));
   const [loading, setLoading] = useState(true);
-  const [onboardingCompleted, setOnboardingCompleted] = useState(false);
+  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean | null>(null);
   const firebaseReady = isFirebaseConfigured();
 
   useEffect(() => {
@@ -119,9 +119,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         profile,
         settings,
-        loading,
+        loading: loading || onboardingCompleted === null,
         firebaseReady,
-        onboardingCompleted,
+        onboardingCompleted: onboardingCompleted ?? false,
         signIn,
         signUp,
         signOut,

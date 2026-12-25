@@ -1,7 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { usePulse } from './use-pulse';
 import { Colors, Gradients } from '../constants/theme';
 
 interface SOSButtonProps {
@@ -19,31 +21,10 @@ export function SOSButton({
   onTrigger,
   onOpenActive,
 }: SOSButtonProps) {
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const pulse = usePulse(!loading, 1200);
   const [holding, setHolding] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(countdownSeconds);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.14,
-          duration: 1200,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1200,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulseAnim]);
 
   useEffect(() => {
     return () => {
@@ -56,7 +37,7 @@ export function SOSButton({
       onOpenActive?.();
       return;
     }
-    if (loading) return;
+    if (loading || timerRef.current) return;
 
     setHolding(true);
     let remaining = Math.max(1, countdownSeconds);
@@ -72,7 +53,9 @@ export function SOSButton({
         onTrigger();
       } else {
         setSecondsLeft(remaining);
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => null);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+          () => null,
+        );
       }
     }, 1000);
   };
@@ -91,13 +74,15 @@ export function SOSButton({
       <Animated.View
         style={[
           styles.outerRing,
+          pulse,
           {
-            transform: [{ scale: pulseAnim }],
             borderColor: isActive ? Colors.sosRed : Colors.sosRedGlow,
           },
         ]}
       />
       <Pressable
+        disabled={loading}
+        accessibilityState={{ busy: loading }}
         onPressIn={startHold}
         onPressOut={cancelHold}
         accessibilityRole="button"
@@ -117,7 +102,9 @@ export function SOSButton({
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         >
-          {holding ? (
+          {loading ? (
+            <Text style={styles.subText}>PLEASE WAIT</Text>
+          ) : holding ? (
             <>
               <Text style={styles.countdownText}>{secondsLeft}</Text>
               <Text style={styles.subText}>KEEP HOLDING</Text>
@@ -157,11 +144,7 @@ const styles = StyleSheet.create({
     width: 158,
     height: 158,
     borderRadius: 79,
-    shadowColor: Colors.sosRed,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.55,
-    shadowRadius: 20,
-    elevation: 12,
+    boxShadow: '0 8px 28px ' + Colors.sosRedGlow,
   },
   core: {
     flex: 1,

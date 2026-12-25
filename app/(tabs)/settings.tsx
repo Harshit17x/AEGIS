@@ -20,7 +20,7 @@ export default function SettingsScreen() {
     },
     {
       title: 'Incident History',
-      sub: 'SOS logs & notification delivery receipts',
+      sub: 'SOS logs & notification status',
       icon: 'time-outline' as const,
       route: '/sos/history',
     },
@@ -36,7 +36,7 @@ export default function SettingsScreen() {
       icon: 'help-circle-outline' as const,
       route: '/settings/help',
     },
-  ];
+  ] as const;
 
   return (
     <ScreenContainer>
@@ -54,6 +54,9 @@ export default function SettingsScreen() {
           </View>
           <View style={styles.stepper}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Decrease SOS countdown"
+              hitSlop={8}
               onPress={() =>
                 updateSettings({
                   sosCountdownSeconds: Math.max(3, settings.sosCountdownSeconds - 1),
@@ -65,6 +68,9 @@ export default function SettingsScreen() {
             </Pressable>
             <Text style={styles.stepVal}>{settings.sosCountdownSeconds}s</Text>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Increase SOS countdown"
+              hitSlop={8}
               onPress={() =>
                 updateSettings({
                   sosCountdownSeconds: Math.min(10, settings.sosCountdownSeconds + 1),
@@ -108,8 +114,9 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>Account & Safety Resources</Text>
         {navItems.map((item) => (
           <Pressable
+            accessibilityRole="link"
             key={item.route}
-            onPress={() => router.push(item.route as any)}
+            onPress={() => router.push(item.route)}
             style={styles.navRow}
           >
             <Ionicons name={item.icon} size={22} color={Colors.aiCyan} />

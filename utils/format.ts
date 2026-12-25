@@ -1,3 +1,5 @@
+import type { NotificationSummary } from '../types';
+
 export function formatTimestamp(ms?: number | null): string {
   if (!ms) return '—';
   const date = new Date(ms);
@@ -37,4 +39,21 @@ export function formatCallTimer(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+// Older summaries used "delivered" when a provider accepted the message.
+export function acceptedCount(summary: NotificationSummary) {
+  return summary.accepted ?? summary.delivered;
+}
+
+export function formatAlertStatus(summary: NotificationSummary): string {
+  const { total, failed, pending } = summary;
+  if (!total) return pending ? 'Dispatch unconfirmed' : 'No contacts to notify';
+  return [
+    `${acceptedCount(summary)} of ${total} accepted by provider`,
+    failed ? `${failed} failed` : null,
+    pending ? `${pending} pending` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

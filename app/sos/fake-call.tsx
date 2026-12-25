@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import Animated from 'react-native-reanimated';
+import { usePulse } from '../../components/use-pulse';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AegisButton } from '../../components/AegisButton';
 import { AegisInput } from '../../components/AegisInput';
 import { GlassCard } from '../../components/GlassCard';
+import { PageHeading } from '../../components/page-heading';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { Colors, Spacing, Typography } from '../../constants/theme';
 import { FakeCallProfile } from '../../types';
@@ -38,40 +40,34 @@ const CALLER_PROFILES: FakeCallProfile[] = [
 type CallPhase = 'setup' | 'countdown' | 'ringing' | 'connected';
 
 export default function FakeCallScreen() {
-  const router = useRouter();
-  const [selectedProfile, setSelectedProfile] = useState<FakeCallProfile>(CALLER_PROFILES[0]);
+  const [selectedProfile, setSelectedProfile] = useState<FakeCallProfile>(
+    CALLER_PROFILES[0],
+  );
   const [customName, setCustomName] = useState('Mom');
   const [delaySeconds, setDelaySeconds] = useState(5);
   const [phase, setPhase] = useState<CallPhase>('setup');
   const [countdown, setCountdown] = useState(5);
   const [callSeconds, setCallSeconds] = useState(0);
-  const pulse = useRef(new Animated.Value(1)).current;
+  const pulse = usePulse(phase === 'ringing', 700);
 
   useEffect(() => {
     if (phase !== 'ringing') return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.15, duration: 700, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
     const vib = setInterval(() => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => null);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(
+        () => null,
+      );
     }, 1500);
     return () => {
-      loop.stop();
       clearInterval(vib);
     };
-  }, [phase, pulse]);
+  }, [phase]);
 
   useEffect(() => {
     if (phase !== 'countdown') return;
-    if (countdown <= 0) {
-      setPhase('ringing');
-      return;
-    }
-    const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    const t = setTimeout(() => {
+      if (countdown <= 1) setPhase('ringing');
+      else setCountdown((c) => c - 1);
+    }, 1000);
     return () => clearTimeout(t);
   }, [phase, countdown]);
 
@@ -94,15 +90,17 @@ export default function FakeCallScreen() {
           <Animated.View
             style={[
               styles.avatar,
+              pulse,
               {
                 backgroundColor: selectedProfile.avatarColor,
-                transform: [{ scale: phase === 'ringing' ? pulse : 1 }],
               },
             ]}
           >
             <Ionicons name="person" size={52} color="#FFFFFF" />
           </Animated.View>
-          <Text style={styles.callerName}>{customName || selectedProfile.name}</Text>
+          <Text style={styles.callerName}>
+            {customName || selectedProfile.name}
+          </Text>
           <Text style={styles.callerSub}>
             {phase === 'ringing'
               ? `Incoming call • ${selectedProfile.label}`
@@ -147,19 +145,12 @@ export default function FakeCallScreen() {
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <Text style={styles.title}>Fake Call Simulator</Text>
-        <AegisButton
-          title="Back"
-          onPress={() => router.back()}
-          variant="ghost"
-          style={styles.backBtn}
-        />
-      </View>
+      <PageHeading title="Fake Call Simulator" />
 
       <GlassCard accent="ai" style={styles.card}>
         <Text style={styles.notice}>
-          This is a realistic local call simulation to help you exit uncomfortable situations safely. It does not place a real phone call.
+          This is a realistic local call simulation to help you exit
+          uncomfortable situations safely. It does not place a real phone call.
         </Text>
       </GlassCard>
 
@@ -234,18 +225,6 @@ export default function FakeCallScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    ...Typography.h1,
-  },
-  backBtn: {
-    minHeight: 36,
-    paddingHorizontal: Spacing.sm,
-  },
   card: {
     gap: Spacing.md,
   },

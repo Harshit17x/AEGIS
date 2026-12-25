@@ -6,25 +6,27 @@
     "scheme": "aegis",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#060A14"
+      "backgroundColor": "#F8F8FD"
     },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.aegis.womensafety",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "AEGIS uses your location to trigger SOS alerts, share live location with trusted contacts, and navigate safe routes.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "AEGIS uses background location only during active SOS or trip sharing sessions.",
         "NSMicrophoneUsageDescription": "AEGIS AI Audio Guard uses the microphone only when you explicitly enable audio monitoring."
       }
     },
     "android": {
       "package": "com.aegis.womensafety",
       "adaptiveIcon": {
-        "backgroundColor": "#060A14",
+        "backgroundColor": "#F8F8FD",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -32,7 +34,6 @@
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION",
         "RECORD_AUDIO",
         "VIBRATE",
         "RECEIVE_BOOT_COMPLETED"
@@ -44,7 +45,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow AEGIS to access your location for SOS alerts and live safety sharing."
+          "locationWhenInUsePermission": "Allow AEGIS to access your location for SOS alerts and live safety sharing."
         }
       ],
       [
@@ -53,7 +54,9 @@
           "microphonePermission": "Allow AEGIS AI Audio Guard to monitor audio when you enable it."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "expo-font",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true

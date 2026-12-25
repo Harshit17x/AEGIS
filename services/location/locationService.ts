@@ -1,25 +1,27 @@
 import * as Location from 'expo-location';
 import { AppConfig, isGoogleMapsConfigured } from '../../constants/config';
+import { isValidCoordinates } from '../../utils/validation';
 import { GeoPoint, RouteOption } from '../../types';
 
-export async function requestLocationPermission(): Promise<{
-  foreground: boolean;
-  background: boolean;
-}> {
-  const fg = await Location.requestForegroundPermissionsAsync();
-  if (fg.status !== 'granted') {
-    return { foreground: false, background: false };
+// A permission prompt, stalled GPS or reverse geocoder must not hold up dispatch.
+export async function getSOSLocation(timeoutMs = 5000): Promise<GeoPoint | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const point = await Promise.race([
+      getCurrentLocation(false),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]);
+    return point && isValidCoordinates(point.latitude, point.longitude) ? point : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
-  const bg = await Location.requestBackgroundPermissionsAsync().catch(() => ({
-    status: 'denied',
-  }));
-  return {
-    foreground: true,
-    background: bg.status === 'granted',
-  };
 }
 
-export async function getCurrentLocation(): Promise<GeoPoint> {
+export async function getCurrentLocation(lookupAddress = true): Promise<GeoPoint> {
   const { status } = await Location.getForegroundPermissionsAsync();
   if (status !== 'granted') {
     const req = await Location.requestForegroundPermissionsAsync();
@@ -33,18 +35,20 @@ export async function getCurrentLocation(): Promise<GeoPoint> {
   });
 
   let address: string | null = null;
-  try {
-    const [geo] = await Location.reverseGeocodeAsync({
-      latitude: pos.coords.latitude,
-      longitude: pos.coords.longitude,
-    });
-    if (geo) {
-      address = [geo.name, geo.street, geo.city, geo.region]
-        .filter(Boolean)
-        .join(', ');
+  if (lookupAddress) {
+    try {
+      const [geo] = await Location.reverseGeocodeAsync({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+      });
+      if (geo) {
+        address = [geo.name, geo.street, geo.city, geo.region]
+          .filter(Boolean)
+          .join(', ');
+      }
+    } catch {
+      address = null;
     }
-  } catch {
-    address = null;
   }
 
   return {
@@ -59,7 +63,8 @@ export async function getCurrentLocation(): Promise<GeoPoint> {
 }
 
 export async function watchLocationUpdates(
-  onUpdate: (point: GeoPoint) => void
+  onUpdate: (point: GeoPoint) => void,
+  onError?: () => void
 ): Promise<Location.LocationSubscription> {
   return Location.watchPositionAsync(
     {
@@ -76,15 +81,16 @@ export async function watchLocationUpdates(
         heading: pos.coords.heading,
         timestamp: pos.timestamp,
       });
-    }
+    },
+    onError
   );
 }
 
 // Decodes Google Maps encoded polyline string into lat/lng coordinates
 export function decodePolyline(
   encoded: string
-): Array<{ latitude: number; longitude: number }> {
-  const points: Array<{ latitude: number; longitude: number }> = [];
+): { latitude: number; longitude: number }[] {
+  const points: { latitude: number; longitude: number }[] = [];
   let index = 0;
   let lat = 0;
   let lng = 0;

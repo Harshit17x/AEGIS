@@ -1,11 +1,10 @@
 import { Link, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { AegisButton } from '../../components/AegisButton';
 import { AegisInput } from '../../components/AegisInput';
-import { GlassCard } from '../../components/GlassCard';
-import { ScreenContainer } from '../../components/ScreenContainer';
-import { Colors, Spacing, Typography } from '../../constants/theme';
+import { Account, accountLink } from '../../components/public/account';
+import { Typography } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import {
   isStrongPassword,
@@ -15,7 +14,7 @@ import {
 
 export default function RegisterScreen() {
   const router = useRouter();
-  const { signUp } = useAuth();
+  const { signUp, firebaseReady } = useAuth();
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -24,6 +23,7 @@ export default function RegisterScreen() {
   const [error, setError] = useState('');
 
   const handleRegister = async () => {
+    if (loading) return;
     setError('');
     if (displayName.trim().length < 2) {
       setError('Please enter your full name.');
@@ -43,113 +43,79 @@ export default function RegisterScreen() {
       return;
     }
 
+    if (!firebaseReady)
+      return setError('Registration is unavailable in this preview.');
     setLoading(true);
     try {
       await signUp({ email, password, displayName, phone });
-      router.replace('/(tabs)');
+      router.replace('/(tabs)/home');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Registration failed.';
       setError(msg);
-      Alert.alert('Registration Failed', msg);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <ScreenContainer contentContainerStyle={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Create AEGIS Account</Text>
-        <Text style={styles.subtitle}>
-          Set up your personal security profile to connect trusted contacts and SOS tracking.
-        </Text>
-      </View>
-
-      <GlassCard style={styles.card}>
-        <AegisInput
-          label="Full Name"
-          placeholder="e.g., Ananya Sharma"
-          value={displayName}
-          onChangeText={setDisplayName}
-          icon="person-outline"
-        />
-        <AegisInput
-          label="Email Address"
-          placeholder="you@example.com"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          keyboardType="email-address"
-          icon="mail-outline"
-        />
-        <AegisInput
-          label="Phone Number (Optional)"
-          placeholder="+91 98765 43210"
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-          icon="call-outline"
-        />
-        <AegisInput
-          label="Password"
-          placeholder="Min 8 chars, 1 uppercase, 1 number"
-          value={password}
-          onChangeText={setPassword}
-          isPassword
-          icon="lock-closed-outline"
-        />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
+    <Account
+      title="Create an account"
+      description="Set up your profile, then choose who you want to keep close."
+      error={error}
+      action={
         <AegisButton
-          title="Create Account"
+          title="Create account"
           onPress={handleRegister}
           loading={loading}
-          icon="shield-checkmark-outline"
         />
-      </GlassCard>
-
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>Already have an account? </Text>
-        <Link href="/(auth)/login" style={styles.link}>
-          Sign In
-        </Link>
-      </View>
-    </ScreenContainer>
+      }
+      footer={
+        <>
+          <Text style={Typography.body}>Already have an account?</Text>
+          <Link href="/(auth)/login" style={accountLink}>
+            Sign in
+          </Link>
+        </>
+      }
+    >
+      <AegisInput
+        label="Full name"
+        autoComplete="name"
+        placeholder="Your full name"
+        value={displayName}
+        onChangeText={setDisplayName}
+        icon="person-outline"
+      />
+      <AegisInput
+        label="Email address"
+        placeholder="you@example.com"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        icon="mail-outline"
+      />
+      <AegisInput
+        label="Phone number (optional)"
+        placeholder="+91 98765 43210"
+        value={phone}
+        onChangeText={setPhone}
+        autoComplete="tel"
+        keyboardType="phone-pad"
+        icon="call-outline"
+      />
+      <AegisInput
+        label="Password"
+        placeholder="Min 8 chars, 1 uppercase, 1 number"
+        value={password}
+        onChangeText={setPassword}
+        isPassword
+        autoComplete="new-password"
+        returnKeyType="go"
+        onSubmitEditing={handleRegister}
+        icon="lock-closed-outline"
+      />
+    </Account>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    gap: Spacing.lg,
-  },
-  header: {
-    gap: Spacing.xs,
-  },
-  title: {
-    ...Typography.h1,
-  },
-  subtitle: {
-    ...Typography.body,
-  },
-  card: {
-    gap: Spacing.md,
-  },
-  error: {
-    color: Colors.sosRed,
-    fontSize: 13,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  footerText: {
-    ...Typography.body,
-  },
-  link: {
-    color: Colors.aiBlue,
-    fontWeight: '700',
-    fontSize: 14,
-  },
-});

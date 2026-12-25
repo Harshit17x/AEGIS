@@ -1,3 +1,4 @@
+import { httpsCallable } from 'firebase/functions';
 import {
   addDoc,
   collection,
@@ -8,6 +9,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   updateDoc,
   where,
   writeBatch,
@@ -166,11 +168,13 @@ export function subscribeIncidents(
 }
 
 export async function fetchIncidentNotificationLogs(
+  userId: string,
   incidentId: string
 ): Promise<NotificationLog[]> {
   const db = requireDb();
   const q = query(
     collection(db, 'notification_logs'),
+    where('userId', '==', userId),
     where('incidentId', '==', incidentId),
     orderBy('createdAt', 'desc')
   );
@@ -197,27 +201,13 @@ export async function createLiveLocationSession(params: {
   userId: string;
   initialLocation: GeoPoint;
   durationHours: number;
-  tripId?: string;
 }): Promise<LiveLocationSession> {
-  const db = requireDb();
-  const now = Date.now();
-  const expiresAt = now + params.durationHours * 60 * 60 * 1000;
-  const shareToken = `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
-
-  const payload = {
-    userId: params.userId,
-    tripId: params.tripId || null,
-    shareToken,
-    isActive: true,
-    expiresAt,
-    currentLocation: params.initialLocation,
-    trail: [params.initialLocation],
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  const ref = await addDoc(collection(db, 'live_locations'), payload);
-  return { id: ref.id, ...payload } as LiveLocationSession;
+  const { functions } = getFirebaseServices();
+  if (!functions) throw new Error('Live sharing is unavailable.');
+  const start = httpsCallable<typeof params, LiveLocationSession>(functions, 'startLiveShare');
+  const { data } = await start(params);
+  if (data.userId !== params.userId) throw new Error('Account changed during sharing.');
+  return data;
 }
 
 export async function updateLiveLocationPoint(
@@ -229,7 +219,7 @@ export async function updateLiveLocationPoint(
   await updateDoc(doc(db, 'live_locations', sessionId), {
     currentLocation: point,
     trail: recentTrail.slice(-50),
-    updatedAt: Date.now(),
+    updatedAt: serverTimestamp(),
   });
 }
 
@@ -237,7 +227,7 @@ export async function stopLiveLocationSession(sessionId: string): Promise<void> 
   const db = requireDb();
   await updateDoc(doc(db, 'live_locations', sessionId), {
     isActive: false,
-    updatedAt: Date.now(),
+    updatedAt: serverTimestamp(),
   });
 }
 

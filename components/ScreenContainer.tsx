@@ -7,6 +7,7 @@ import { Colors, Gradients, Spacing } from '../constants/theme';
 interface ScreenContainerProps {
   children: React.ReactNode;
   scroll?: boolean;
+  maxWidth?: number;
   style?: ViewStyle;
   contentContainerStyle?: ViewStyle;
 }
@@ -14,22 +15,34 @@ interface ScreenContainerProps {
 export function ScreenContainer({
   children,
   scroll = true,
+  maxWidth = 760,
   style,
   contentContainerStyle,
 }: ScreenContainerProps) {
   return (
-    <LinearGradient colors={[...Gradients.background]} style={[styles.root, style]}>
+    <LinearGradient
+      colors={[...Gradients.background]}
+      style={[styles.root, style]}
+    >
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
         {scroll ? (
           <ScrollView
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={[styles.scrollContent, contentContainerStyle]}
+            contentContainerStyle={[
+              styles.scrollContent,
+              { maxWidth },
+              contentContainerStyle,
+            ]}
             keyboardShouldPersistTaps="handled"
           >
             {children}
           </ScrollView>
         ) : (
-          <View style={[styles.fixedContent, contentContainerStyle]}>{children}</View>
+          <View
+            style={[styles.fixedContent, { maxWidth }, contentContainerStyle]}
+          >
+            {children}
+          </View>
         )}
       </SafeAreaView>
     </LinearGradient>
@@ -45,14 +58,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    width: '100%',
+    alignSelf: 'center',
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.md,
+    paddingTop: Spacing.xxl,
     paddingBottom: Spacing.xxxl + 24,
-    gap: Spacing.md,
+    gap: Spacing.lg,
   },
   fixedContent: {
+    width: '100%',
+    alignSelf: 'center',
     flex: 1,
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.md,
+    paddingTop: Spacing.xxl,
   },
 });

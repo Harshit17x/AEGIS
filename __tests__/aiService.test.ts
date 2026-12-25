@@ -1,6 +1,18 @@
 import { analyzeAreaRisk, analyzeAudioDistress } from '../services/ai/aiService';
 
 describe('AEGIS AI Service Fallbacks', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'));
+  });
+
+  afterEach(() => {
+    const pending = jest.getTimerCount();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+    expect(pending).toBe(0);
+  });
+
   test('analyzeAreaRisk never fabricates crime data when backend is offline', async () => {
     const res = await analyzeAreaRisk({ latitude: 19.076, longitude: 72.8777 });
     expect(res.dataAvailable).toBe(false);

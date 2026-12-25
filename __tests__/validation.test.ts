@@ -5,7 +5,7 @@ import {
   isValidPhoneNumber,
   normalizePhoneNumber,
 } from '../utils/validation';
-import { formatCallTimer, formatCoordinates, formatDurationSeconds } from '../utils/format';
+import { formatAlertStatus, formatCallTimer, formatCoordinates, formatDurationSeconds } from '../utils/format';
 
 describe('AEGIS Validation & Formatting Utilities', () => {
   test('validates emails accurately', () => {
@@ -32,6 +32,18 @@ describe('AEGIS Validation & Formatting Utilities', () => {
     expect(isValidCoordinates(95, 72)).toBe(false);
     expect(isValidCoordinates(19, 190)).toBe(false);
     expect(isValidCoordinates(null, 72)).toBe(false);
+  });
+
+  test('distinguishes an unconfirmed dispatch from an empty contact list', () => {
+    const empty = { total: 0, sent: 0, delivered: 0, failed: 0, pending: 0 };
+    expect(formatAlertStatus(empty)).toBe('No contacts to notify');
+    expect(formatAlertStatus({ ...empty, pending: 1 })).toBe('Dispatch unconfirmed');
+  });
+
+  test('reports provider acceptance and failures without claiming receipt', () => {
+    const partial = { total: 3, sent: 1, delivered: 1, failed: 1, pending: 1 };
+    expect(formatAlertStatus({ ...partial, accepted: 1, delivered: 0 })).toBe(formatAlertStatus(partial));
+    expect(formatAlertStatus(partial)).toBe('1 of 3 accepted by provider · 1 failed · 1 pending');
   });
 
   test('formats coordinates, durations, and call timers', () => {
