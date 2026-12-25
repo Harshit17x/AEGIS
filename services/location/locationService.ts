@@ -3,23 +3,6 @@ import { AppConfig, isGoogleMapsConfigured } from '../../constants/config';
 import { isValidCoordinates } from '../../utils/validation';
 import { GeoPoint, RouteOption } from '../../types';
 
-export async function requestLocationPermission(): Promise<{
-  foreground: boolean;
-  background: boolean;
-}> {
-  const fg = await Location.requestForegroundPermissionsAsync();
-  if (fg.status !== 'granted') {
-    return { foreground: false, background: false };
-  }
-  const bg = await Location.requestBackgroundPermissionsAsync().catch(() => ({
-    status: 'denied',
-  }));
-  return {
-    foreground: true,
-    background: bg.status === 'granted',
-  };
-}
-
 // A permission prompt, stalled GPS or reverse geocoder must not hold up dispatch.
 export async function getSOSLocation(timeoutMs = 5000): Promise<GeoPoint | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;

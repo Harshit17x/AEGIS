@@ -9,13 +9,11 @@ import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Colors, Spacing, Typography } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
-import { requestLocationPermission } from '../../services/location/locationService';
 import { configureNotifications } from '../../services/notifications/notificationService';
 
 export default function PrivacyPermissionsScreen() {
   const { settings, updateSettings } = useAuth();
   const [fgLoc, setFgLoc] = useState(false);
-  const [bgLoc, setBgLoc] = useState(false);
   const [mic, setMic] = useState(false);
   const [notif, setNotif] = useState(false);
 
@@ -24,12 +22,10 @@ export default function PrivacyPermissionsScreen() {
     const unavailable = () => ({ status: 'denied' });
     void Promise.all([
       Location.getForegroundPermissionsAsync().catch(unavailable),
-      Location.getBackgroundPermissionsAsync().catch(unavailable),
       Audio.getPermissionsAsync().catch(unavailable),
-    ]).then(([foreground, background, audio]) => {
+    ]).then(([foreground, audio]) => {
       if (!active) return;
       setFgLoc(foreground.status === 'granted');
-      setBgLoc(background.status === 'granted');
       setMic(audio.status === 'granted');
     });
 
@@ -51,20 +47,15 @@ export default function PrivacyPermissionsScreen() {
           <StatusBadge label={fgLoc ? 'Granted' : 'Denied'} tone={fgLoc ? 'safe' : 'warning'} />
         </View>
 
-        <View style={styles.permRow}>
-          <View style={styles.permInfo}>
-            <Text style={styles.permTitle}>Background Location</Text>
-            <Text style={styles.permSub}>Used only during active SOS or trip sharing</Text>
-          </View>
-          <StatusBadge label={bgLoc ? 'Granted' : 'Optional'} tone={bgLoc ? 'safe' : 'neutral'} />
-        </View>
-
+        <Text style={styles.permSub}>
+          Live location updates run while Aegis is open. A shared link can
+          still show the last recorded position until it expires or you stop it.
+        </Text>
         <AegisButton
-          title="Request Location Permissions"
+          title="Request location while using Aegis"
           onPress={async () => {
-            const res = await requestLocationPermission();
-            setFgLoc(res.foreground);
-            setBgLoc(res.background);
+            const res = await Location.requestForegroundPermissionsAsync().catch(() => null);
+            setFgLoc(res?.status === 'granted');
           }}
           variant="secondary"
         />
