@@ -1,3 +1,4 @@
+import { activeUntil, epochMillis } from './sharing';
 import { alertLocation, alertMessage, AlertLocation } from './alerts';
 import * as crypto from 'crypto';
 import * as admin from 'firebase-admin';
@@ -312,6 +313,13 @@ export const retryIncidentNotifications = onCall(async (request) => {
     throw new HttpsError('failed-precondition', 'This incident has ended.');
   }
 
+  const sessionId = incidentData.liveLocationSessionId;
+  const session = sessionId
+    ? (await db.collection('live_locations').doc(sessionId).get()).data()
+    : null;
+  const canShare = session && session.userId === uid && session.incidentId === incidentId &&
+    session.shareToken === incidentData.shareToken && activeUntil(session);
+
   const failedLogsSnap = await db
     .collection('notification_logs')
     .where('incidentId', '==', incidentId)
@@ -341,7 +349,7 @@ export const retryIncidentNotifications = onCall(async (request) => {
       {
         userName,
         incidentId,
-        shareUrl: incidentData.shareUrl || '',
+        shareUrl: canShare ? incidentData.shareUrl : '',
         location: alertLocation({
           ...incidentData.location,
           locationAvailable: incidentData.locationAvailable,
@@ -487,10 +495,15 @@ export const resolveSOS = onCall(async (request) => {
 });
 
 export const getSharedLocation = onRequest(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (req.method !== 'GET') {
+    res.status(405).set('Allow', 'GET').end();
+    return;
+  }
   const sessionId = typeof req.query.session === 'string' ? req.query.session : '';
   const token = typeof req.query.token === 'string' ? req.query.token : '';
 
-  if (!sessionId || !token) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId) || !token) {
     res.status(400).json({ error: 'Missing session or token parameter.' });
     return;
   }
@@ -507,8 +520,8 @@ export const getSharedLocation = onRequest(async (req, res) => {
     return;
   }
 
-  const expiresAtMs = session.expiresAt?.toMillis?.() ?? 0;
-  if (!session.isActive || Date.now() > expiresAtMs) {
+  const expiresAtMs = activeUntil(session);
+  if (!expiresAtMs) {
     res.status(410).json({ error: 'This live location sharing session has expired or ended.' });
     return;
   }
@@ -518,7 +531,7 @@ export const getSharedLocation = onRequest(async (req, res) => {
     isActive: session.isActive,
     currentLocation: session.currentLocation,
     trailCount: Array.isArray(session.trail) ? session.trail.length : 0,
-    updatedAt: session.updatedAt?.toMillis?.() ?? Date.now(),
+    updatedAt: epochMillis(session.updatedAt) ?? epochMillis(session.currentLocation?.timestamp),
     expiresAt: expiresAtMs,
   });
 });
