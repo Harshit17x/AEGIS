@@ -24,7 +24,7 @@ test('denied permission produces no GPS and no link in either channel', async ()
   });
   expect(await getSOSLocation()).toBeNull();
   expect(position).not.toHaveBeenCalled();
-  const result = alertMessage('Alex', null, 'stale-link');
+  const result = alertMessage('Alex', null, 'stale-link', true);
   expect(result.data).toEqual({});
   expect(result.sms).toContain('Location unavailable');
   expect(result.sms).toBe(result.body);
@@ -54,4 +54,29 @@ test('real fixes including zeros are valid and bypass reverse geocoding', async 
   expect(
     alertLocation({ latitude: 45, longitude: 1, locationAvailable: false }),
   ).toBeNull();
+});
+
+const location = alertLocation({ latitude: 37.12, longitude: -120.12 });
+test.each([false, null, undefined, 'true'])(
+  'opt-out or missing consent (%s) redacts SMS and push',
+  (preference) => {
+    const result = alertMessage('Alex', location, 'secret-url', preference);
+    expect(result.data).toEqual({});
+    expect(result.body).toContain('SOS');
+    expect(result.sms).toBe(result.body);
+    expect(JSON.stringify(result)).not.toMatch(
+      /37\.12|120\.12|secret-url|location/i,
+    );
+  },
+);
+
+test('only an opted-in contact gets coordinates and a link', () => {
+  const result = alertMessage('Alex', location, 'test-url', true);
+  expect(result.data).toEqual({
+    latitude: '37.12',
+    longitude: '-120.12',
+    shareUrl: 'test-url',
+  });
+  expect(result.sms).toContain('test-url');
+  expect(result.body).toContain('37.12000');
 });

@@ -43,7 +43,12 @@ export function alertMessage(
   name: string,
   location: AlertLocation | null,
   shareUrl: string,
+  shareLiveLocation: unknown,
 ) {
+  if (shareLiveLocation !== true) {
+    const body = `${name} triggered an Aegis SOS. Please contact them immediately.`;
+    return { body, data: {} as Record<string, string>, sms: body };
+  }
   const coordinates = location
     ? `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`
     : null;

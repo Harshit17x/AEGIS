@@ -41,7 +41,7 @@ export default function EmergencyContactsScreen() {
   const [isPrimary, setIsPrimary] = useState(false);
   const [notifySms, setNotifySms] = useState(true);
   const [notifyPush, setNotifyPush] = useState(true);
-  const [shareLiveLocation, setShareLiveLocation] = useState(true);
+  const [shareLiveLocation, setShareLiveLocation] = useState(false);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -54,7 +54,7 @@ export default function EmergencyContactsScreen() {
     setIsPrimary(contacts.length === 0);
     setNotifySms(true);
     setNotifyPush(true);
-    setShareLiveLocation(true);
+    setShareLiveLocation(false);
     setError('');
     setDeleting(false);
     setModalOpen(true);
@@ -68,7 +68,7 @@ export default function EmergencyContactsScreen() {
     setIsPrimary(contact.isPrimary);
     setNotifySms(contact.notifySms);
     setNotifyPush(contact.notifyPush);
-    setShareLiveLocation(contact.shareLiveLocation);
+    setShareLiveLocation(contact.shareLiveLocation === true);
     setError('');
     setDeleting(false);
     setModalOpen(true);
@@ -182,7 +182,7 @@ export default function EmergencyContactsScreen() {
                   {[
                     contact.notifyPush ? 'Push' : null,
                     contact.notifySms ? 'SMS' : null,
-                    contact.shareLiveLocation ? 'Trip sharing' : null,
+                    contact.shareLiveLocation ? 'SOS and trip location' : null,
                   ]
                     .filter(Boolean)
                     .join(' • ')}
@@ -286,17 +286,18 @@ export default function EmergencyContactsScreen() {
                 </View>
                 <View style={styles.switchRow}>
                   <Text style={styles.switchLabel}>
-                    Include in trip sharing
+                    Share location for SOS and trips
                   </Text>
                   <Switch
-                    accessibilityLabel="Include in trip sharing"
+                    accessibilityLabel="Share location for SOS and trips"
                     value={shareLiveLocation}
                     onValueChange={setShareLiveLocation}
                   />
                 </View>
                 <Text style={styles.contactMeta}>
-                  SOS alerts include your coordinates and a location link even
-                  when trip sharing is off.
+                  When enabled, SOS alerts can include coordinates and a live
+                  link. Turning this off applies to future alerts and retries.
+                  End an active session to disable a link already sent.
                 </Text>
               </>
             )}

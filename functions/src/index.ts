@@ -41,7 +41,9 @@ async function dispatchContactNotification(
     title: string;
   }
 ): Promise<NotificationDeliveryResult> {
-  const message = alertMessage(payload.userName, payload.location, payload.shareUrl);
+  const message = alertMessage(
+    payload.userName, payload.location, payload.shareUrl, contact.shareLiveLocation
+  );
   const fcmToken = typeof contact.fcmToken === 'string' ? contact.fcmToken.trim() : '';
 
   // 1. Try Firebase Cloud Messaging if the contact has a registered device token
@@ -168,7 +170,6 @@ export const triggerSOS = onCall(async (request) => {
   const expiresAt = admin.firestore.Timestamp.fromMillis(
     Date.now() + shareHours * 60 * 60 * 1000
   );
-  const shareToken = location ? generateShareToken() : '';
 
   const userDoc = await db.collection('users').doc(uid).get();
   const userName = userDoc.exists
@@ -186,7 +187,18 @@ export const triggerSOS = onCall(async (request) => {
     }
   }
 
-  const sessionRef = location ? db.collection('live_locations').doc() : null;
+  const contactsSnap = await db
+    .collection('emergency_contacts')
+    .where('userId', '==', uid)
+    .get();
+
+  const allowSharing = location && contactsSnap.docs.some((doc) => {
+    const contact = doc.data();
+    return contact.shareLiveLocation === true &&
+      (contact.notifyPush !== false || contact.notifySms !== false);
+  });
+  const shareToken = allowSharing ? generateShareToken() : '';
+  const sessionRef = allowSharing ? db.collection('live_locations').doc() : null;
   const baseShareUrl =
     process.env.SHARE_BASE_URL || 'https://aegis-safety.web.app/live';
   const shareUrl = sessionRef ? `${baseShareUrl}?session=${sessionRef.id}&token=${shareToken}` : '';
@@ -205,11 +217,6 @@ export const triggerSOS = onCall(async (request) => {
       updatedAt: now,
     });
   }
-
-  const contactsSnap = await db
-    .collection('emergency_contacts')
-    .where('userId', '==', uid)
-    .get();
 
   const deliveryResults: NotificationDeliveryResult[] = [];
   for (const contactDoc of contactsSnap.docs) {
@@ -301,6 +308,10 @@ export const retryIncidentNotifications = onCall(async (request) => {
     throw new HttpsError('permission-denied', 'Not authorized to retry this incident.');
   }
 
+  if (incidentData.status !== 'active') {
+    throw new HttpsError('failed-precondition', 'This incident has ended.');
+  }
+
   const failedLogsSnap = await db
     .collection('notification_logs')
     .where('incidentId', '==', incidentId)
@@ -322,7 +333,7 @@ export const retryIncidentNotifications = onCall(async (request) => {
       .doc(logData.contactId)
       .get();
 
-    if (!contactSnap.exists) continue;
+    if (!contactSnap.exists || contactSnap.data()?.userId !== uid) continue;
 
     const result = await dispatchContactNotification(
       contactSnap.data()!,

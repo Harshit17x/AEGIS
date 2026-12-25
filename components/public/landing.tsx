@@ -20,7 +20,7 @@ import { FeatureList, Tour } from './tour';
 const questions = [
   [
     'Who can see my live location?',
-    'Anyone with your active link can open it. SOS alerts include a location link even if trip sharing is off. Only add people you trust as emergency contacts.',
+    'Anyone with your active link can open it. Aegis only includes location in SOS alerts for contacts you allow. Only add people you trust as emergency contacts.',
   ],
   [
     'What happens when I hold SOS?',
