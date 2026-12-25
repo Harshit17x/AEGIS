@@ -176,3 +176,36 @@ test('client fallback must close the incident and its session together', async (
   await batch.commit();
   assert.equal((await read(id, token)).code, 410);
 });
+
+test('manual links have server-generated tokens, bounded expiry and revocation', async () => {
+  const result = await call(api.startLiveShare, {
+    initialLocation: point,
+    durationHours: 99,
+  });
+  assert.equal(result.userId, uid);
+  assert.ok(Math.abs(result.expiresAt - result.createdAt - 86400000) < 1000);
+  assert.match(result.shareToken, /^[0-9a-f]{48}$/);
+  const url = new URL(result.shareUrl);
+  assert.equal(url.searchParams.get('session'), result.id);
+  const view = await read(result.id, url.searchParams.get('token'));
+  assert.equal(view.code, 200);
+  assert.equal(view.body.expiresAt, result.expiresAt);
+  await updateDoc(doc(store, 'live_locations', result.id), { isActive: false });
+  assert.equal((await read(result.id, result.shareToken)).code, 410);
+});
+
+test('legacy manual sessions return their actual last update and reject expiry', async () => {
+  const timestamp = Date.now() - 5000;
+  const ref = await db.collection('live_locations').add({
+    userId: uid,
+    shareToken: 'local',
+    isActive: true,
+    expiresAt: Date.now() + 50000,
+    currentLocation: point,
+    updatedAt: timestamp,
+  });
+  const response = await read(ref.id, 'local');
+  assert.equal(response.body.updatedAt, timestamp);
+  await ref.update({ expiresAt: timestamp });
+  assert.equal((await read(ref.id, 'local')).code, 410);
+});

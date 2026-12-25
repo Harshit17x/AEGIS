@@ -149,6 +149,42 @@ async function dispatchContactNotification(
   };
 }
 
+function linkFor(sessionId: string, token: string) {
+  const project = process.env.GCLOUD_PROJECT || admin.app().options.projectId;
+  const base = process.env.SHARE_BASE_URL || (project && `https://${project}.web.app/live`);
+  if (!base) throw new HttpsError('failed-precondition', 'Sharing is not configured.');
+  const url = new URL(base);
+  url.searchParams.set('session', sessionId);
+  url.searchParams.set('token', token);
+  return url.toString();
+}
+
+function sharingExpiry(hours: unknown) {
+  const duration = Math.min(Math.max(Number(hours) || 4, 1), 24);
+  return admin.firestore.Timestamp.fromMillis(Date.now() + duration * 3600000);
+}
+
+export const startLiveShare = onCall(async ({auth, data}) => {
+  if (!auth) throw new HttpsError('unauthenticated', 'Sign in to share your location.');
+  const point = alertLocation({ ...data?.initialLocation, locationAvailable: true });
+  if (!point) throw new HttpsError('invalid-argument', 'A valid location is required.');
+  const ref = db.collection('live_locations').doc();
+  const shareToken = generateShareToken();
+  const shareUrl = linkFor(ref.id, shareToken);
+  const now = admin.firestore.Timestamp.now();
+  const expiresAt = sharingExpiry(data.durationHours);
+  const currentLocation = { ...point, timestamp: now.toMillis() };
+  const session = {
+    userId: auth.uid, shareToken, isActive: true, expiresAt,
+    currentLocation, trail: [currentLocation], createdAt: now, updatedAt: now,
+  };
+  await ref.create(session);
+  return {
+    ...session, id: ref.id, shareUrl, expiresAt: expiresAt.toMillis(),
+    createdAt: now.toMillis(), updatedAt: now.toMillis(),
+  };
+});
+
 export const triggerSOS = onCall(async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Authentication is required to trigger SOS.');
@@ -167,10 +203,7 @@ export const triggerSOS = onCall(async (request) => {
   }
 
   const now = admin.firestore.Timestamp.now();
-  const shareHours = Math.min(Math.max(Number(data.shareDurationHours) || 4, 1), 24);
-  const expiresAt = admin.firestore.Timestamp.fromMillis(
-    Date.now() + shareHours * 60 * 60 * 1000
-  );
+  const expiresAt = sharingExpiry(data.shareDurationHours);
 
   const userDoc = await db.collection('users').doc(uid).get();
   const userName = userDoc.exists
@@ -200,9 +233,8 @@ export const triggerSOS = onCall(async (request) => {
   });
   const shareToken = allowSharing ? generateShareToken() : '';
   const sessionRef = allowSharing ? db.collection('live_locations').doc() : null;
-  const baseShareUrl =
-    process.env.SHARE_BASE_URL || 'https://aegis-safety.web.app/live';
-  const shareUrl = sessionRef ? `${baseShareUrl}?session=${sessionRef.id}&token=${shareToken}` : '';
+  const shareUrl = sessionRef ? linkFor(sessionRef.id, shareToken) : '';
+  const shareExpiresAt = sessionRef ? expiresAt.toMillis() : null;
 
   if (location && sessionRef) {
     const currentLocation = { ...location, timestamp: Date.now() };
@@ -268,6 +300,7 @@ export const triggerSOS = onCall(async (request) => {
       location,
       locationAvailable: Boolean(location),
       liveLocationSessionId: sessionRef?.id ?? '',
+      shareExpiresAt,
       shareToken,
       shareUrl,
       notificationSummary,
@@ -280,6 +313,7 @@ export const triggerSOS = onCall(async (request) => {
   return {
     incidentId: incidentRef.id,
     liveLocationSessionId: sessionRef?.id ?? '',
+    shareExpiresAt,
     shareUrl,
     shareToken,
     notificationSummary,

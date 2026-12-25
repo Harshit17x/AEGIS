@@ -76,6 +76,7 @@ export interface EmergencyIncident {
   status: IncidentStatus;
   triggerMethod: TriggerMethod;
   location: GeoPoint | null;
+  shareExpiresAt?: number | null;
   liveLocationSessionId?: string;
   shareToken?: string;
   shareUrl?: string;

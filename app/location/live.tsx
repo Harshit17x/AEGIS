@@ -29,7 +29,7 @@ export default function LiveLocationScreen() {
   }, [refreshLocation]);
 
   const shareUrl = liveSession
-    ? `${AppConfig.shareBaseUrl}?session=${liveSession.id}&token=${liveSession.shareToken}`
+    ? liveSession.shareUrl || `${AppConfig.shareBaseUrl}?session=${liveSession.id}&token=${liveSession.shareToken}`
     : '';
 
   const handleToggleSharing = async () => {

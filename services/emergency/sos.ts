@@ -10,6 +10,7 @@ import { getFirebaseServices } from '../firebase/client';
 export interface TriggerSOSResponse {
   incidentId: string;
   liveLocationSessionId: string;
+  shareExpiresAt?: number | null;
   shareUrl: string;
   shareToken: string;
   notificationSummary: NotificationSummary;
