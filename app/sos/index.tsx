@@ -77,6 +77,9 @@ export default function EmergencySOSScreen() {
                 : 'Location unavailable at the time of this alert.'}
             </Text>
 
+            {activeSOS.trackingError ? (
+              <Text accessibilityRole="alert" style={styles.warnText}>{activeSOS.trackingError}</Text>
+            ) : null}
             <View style={styles.deliveryBox}>
               <Text style={styles.deliveryTitle}>
                 {formatAlertStatus(activeSOS.notificationSummary)}
@@ -105,6 +108,9 @@ export default function EmergencySOSScreen() {
           {activeSOS.shareUrl ? (
             <GlassCard style={styles.card}>
               <Text style={styles.cardTitle}>Live Location Sharing Link</Text>
+              <Text style={styles.meta}>
+                Keep Aegis open for location updates. Anyone with this link can view the last shared position.
+              </Text>
               <Text style={styles.linkText} selectable>
                 {activeSOS.shareUrl}
               </Text>

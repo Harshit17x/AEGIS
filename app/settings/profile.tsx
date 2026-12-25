@@ -7,10 +7,13 @@ import { GlassCard } from '../../components/GlassCard';
 import { PageHeading } from '../../components/page-heading';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { Spacing, Typography } from '../../constants/theme';
+import { useSafety } from '../../context/SafetyContext';
 import { useAuth } from '../../context/AuthContext';
 
 export default function UserProfileScreen() {
   const router = useRouter();
+  const { liveSession, activeSOS, stopLiveSharing } = useSafety();
+  const [signOutError, setSignOutError] = useState('');
   const { user, profile, updateProfile, signOut } = useAuth();
   const [displayName, setDisplayName] = useState(
     profile?.displayName || user?.displayName || ''
@@ -39,8 +42,17 @@ export default function UserProfileScreen() {
   };
 
   const handleSignOut = async () => {
-    await signOut();
-    router.replace('/(auth)/login');
+    setSaving(true);
+    setSignOutError('');
+    try {
+      if (liveSession) await stopLiveSharing();
+      await signOut();
+      router.replace('/(auth)/login');
+    } catch (err) {
+      setSignOutError(err instanceof Error ? err.message : 'Could not sign out. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -81,8 +93,13 @@ export default function UserProfileScreen() {
         />
       </GlassCard>
 
+      {activeSOS?.shareUrl && (
+        <Text style={styles.emailText}>Signing out pauses GPS updates. The SOS link stays available until the incident ends or the link expires.</Text>
+      )}
+      {signOutError ? <Text accessibilityRole="alert">{signOutError}</Text> : null}
       <AegisButton
-        title="Sign Out"
+        title={liveSession ? 'Stop trip sharing and sign out' : 'Sign Out'}
+        disabled={saving}
         onPress={handleSignOut}
         variant="dangerOutline"
         icon="log-out-outline"

@@ -188,14 +188,16 @@ export default function HomeDashboardScreen() {
                 <Text style={Typography.h3}>Live location</Text>
                 <Text style={Typography.caption} numberOfLines={2}>
                   {liveSession
-                    ? 'Sharing active'
-                    : currentLocation
-                      ? currentLocation.address ||
-                        formatCoordinates(
-                          currentLocation.latitude,
-                          currentLocation.longitude,
-                        )
-                      : 'Sharing off'}
+                    ? 'Link active'
+                    : activeSOS?.shareUrl
+                      ? 'SOS link active'
+                      : currentLocation
+                        ? currentLocation.address ||
+                          formatCoordinates(
+                            currentLocation.latitude,
+                            currentLocation.longitude,
+                          )
+                        : 'Sharing off'}
                 </Text>
               </GlassCard>
             </Pressable>

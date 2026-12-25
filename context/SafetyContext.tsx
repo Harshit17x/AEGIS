@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import * as Location from 'expo-location';
+import { trackSession } from '../services/location/tracking';
 import { Accelerometer } from 'expo-sensors';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
@@ -37,6 +37,9 @@ import { useAuth } from './AuthContext';
 
 interface ActiveSOSState {
   incidentId: string;
+  liveLocationSessionId?: string;
+  shareExpiresAt?: number | null;
+  trackingError?: string;
   location: GeoPoint | null;
   shareUrl: string;
   backendConfirmed: boolean;
@@ -50,6 +53,7 @@ interface SafetyContextValue {
   alerts: SafetyAlert[];
   currentLocation: GeoPoint | null;
   liveSession: LiveLocationSession | null;
+  sharingError: string;
   activeSOS: ActiveSOSState | null;
   sosLoading: boolean;
   refreshLocation: () => Promise<GeoPoint | null>;
@@ -64,6 +68,12 @@ interface SafetyContextValue {
 const SafetyContext = createContext<SafetyContextValue | null>(null);
 
 export function SafetyProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  // Never carry a previous account's location or subscriptions into the next one.
+  return <AccountSafety key={user?.uid ?? 'guest'}>{children}</AccountSafety>;
+}
+
+function AccountSafety({ children }: { children: React.ReactNode }) {
   const { user, settings } = useAuth();
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [incidents, setIncidents] = useState<EmergencyIncident[]>([]);
@@ -73,19 +83,13 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
   const [activeSOS, setActiveSOS] = useState<ActiveSOSState | null>(null);
   const [sosLoading, setSosLoading] = useState(false);
 
-  const locationSubRef = useRef<Location.LocationSubscription | null>(null);
-  const trailRef = useRef<GeoPoint[]>([]);
+  const [sharingError, setSharingError] = useState('');
+  const startingShare = useRef(false);
+  const triggering = useRef(false);
   const lastShakeRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!user) {
-      setContacts([]);
-      setIncidents([]);
-      setAlerts([]);
-      setActiveSOS(null);
-      return;
-    }
-
+    if (!user) return;
     const unsubContacts = subscribeEmergencyContacts(user.uid, setContacts);
     const unsubIncidents = subscribeIncidents(user.uid, (list) => {
       setIncidents(list);
@@ -97,6 +101,8 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
             ? { ...prev, notificationSummary: ongoing.notificationSummary }
             : {
                 incidentId: ongoing.id,
+                liveLocationSessionId: ongoing.liveLocationSessionId,
+                shareExpiresAt: ongoing.shareExpiresAt,
                 location: ongoing.location ?? null,
                 shareUrl: ongoing.shareUrl || '',
                 backendConfirmed: ongoing.notificationSummary.pending === 0,
@@ -129,6 +135,9 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         throw new Error('You must be signed in to trigger SOS.');
       }
+      if (activeSOS) return activeSOS;
+      if (triggering.current) throw new Error('An SOS is already in progress.');
+      triggering.current = true;
       setSosLoading(true);
       try {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => null);
@@ -144,6 +153,8 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
 
         const state: ActiveSOSState = {
           incidentId: res.incidentId,
+          liveLocationSessionId: res.liveLocationSessionId,
+          shareExpiresAt: res.shareExpiresAt,
           location: loc,
           shareUrl: res.shareUrl,
           backendConfirmed: res.backendConfirmed,
@@ -161,10 +172,11 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
 
         return state;
       } finally {
+        triggering.current = false;
         setSosLoading(false);
       }
     },
-    [user, settings.locationSharingDefaultHours]
+    [user, settings.locationSharingDefaultHours, activeSOS]
   );
 
   // Optional shake gesture SOS trigger when explicitly enabled in Settings
@@ -236,37 +248,79 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
   const startLiveSharing = useCallback(
     async (durationHours = settings.locationSharingDefaultHours) => {
       if (!user) throw new Error('Sign in required for live location sharing.');
-      const initial = await getCurrentLocation();
-      setCurrentLocation(initial);
-      trailRef.current = [initial];
-
-      const session = await createLiveLocationSession({
-        userId: user.uid,
-        initialLocation: initial,
-        durationHours,
-      });
-      setLiveSession(session);
-
-      locationSubRef.current?.remove();
-      locationSubRef.current = await watchLocationUpdates(async (point) => {
-        setCurrentLocation(point);
-        trailRef.current = [...trailRef.current.slice(-49), point];
-        await updateLiveLocationPoint(session.id, point, trailRef.current).catch(() => null);
-      });
-
-      return session;
+      if (startingShare.current || liveSession) {
+        throw new Error('Stop the current sharing session before starting another.');
+      }
+      startingShare.current = true;
+      try {
+        const initial = await getCurrentLocation(false);
+        const session = await createLiveLocationSession({
+          userId: user.uid,
+          initialLocation: initial,
+          durationHours,
+        });
+        setCurrentLocation(initial);
+        setSharingError('');
+        setLiveSession(session);
+        return session;
+      } finally {
+        startingShare.current = false;
+      }
     },
-    [user, settings.locationSharingDefaultHours]
+    [user, settings.locationSharingDefaultHours, liveSession]
   );
 
   const stopLiveSharing = useCallback(async () => {
-    locationSubRef.current?.remove();
-    locationSubRef.current = null;
-    if (liveSession) {
-      await stopLiveLocationSession(liveSession.id).catch(() => null);
-      setLiveSession(null);
-    }
+    if (!liveSession) return;
+    // Keep the link and stop control visible until revocation is acknowledged.
+    await stopLiveLocationSession(liveSession.id);
+    setLiveSession(null);
+    setSharingError('');
   }, [liveSession]);
+
+  useEffect(() => {
+    if (!liveSession || liveSession.userId !== user?.uid) return;
+    return trackSession({
+      initial: liveSession.currentLocation,
+      expiresAt: liveSession.expiresAt,
+      watch: watchLocationUpdates,
+      publish: (point, trail) => {
+        setCurrentLocation(point);
+        return updateLiveLocationPoint(liveSession.id, point, trail);
+      },
+      onExpired: () => {
+        setLiveSession(null);
+        setSharingError('Your sharing link has expired.');
+      },
+      onError: setSharingError,
+    });
+  }, [liveSession, user?.uid]);
+
+  const sosSessionId = activeSOS?.liveLocationSessionId;
+  const sosExpiresAt = activeSOS?.shareExpiresAt;
+  const sosPoint = activeSOS?.location;
+  useEffect(() => {
+    if (!user || !sosSessionId || !sosPoint || !sosExpiresAt) return;
+    return trackSession({
+      initial: sosPoint,
+      expiresAt: sosExpiresAt,
+      watch: watchLocationUpdates,
+      publish: (point, trail) => {
+        setCurrentLocation(point);
+        return updateLiveLocationPoint(sosSessionId, point, trail);
+      },
+      onExpired: () => setActiveSOS((current) =>
+        current?.liveLocationSessionId === sosSessionId
+          ? { ...current, liveLocationSessionId: '', shareUrl: '', trackingError: 'The SOS location link has expired.' }
+          : current
+      ),
+      onError: (trackingError) => setActiveSOS((current) =>
+        current?.liveLocationSessionId === sosSessionId && current.trackingError !== trackingError
+          ? { ...current, trackingError }
+          : current
+      ),
+    });
+  }, [sosSessionId, sosExpiresAt, sosPoint, user]);
 
   return (
     <SafetyContext.Provider
@@ -276,6 +330,7 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
         alerts,
         currentLocation,
         liveSession,
+        sharingError,
         activeSOS,
         sosLoading,
         refreshLocation,

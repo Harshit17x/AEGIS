@@ -80,7 +80,8 @@ export async function getCurrentLocation(lookupAddress = true): Promise<GeoPoint
 }
 
 export async function watchLocationUpdates(
-  onUpdate: (point: GeoPoint) => void
+  onUpdate: (point: GeoPoint) => void,
+  onError?: () => void
 ): Promise<Location.LocationSubscription> {
   return Location.watchPositionAsync(
     {
@@ -97,15 +98,16 @@ export async function watchLocationUpdates(
         heading: pos.coords.heading,
         timestamp: pos.timestamp,
       });
-    }
+    },
+    onError
   );
 }
 
 // Decodes Google Maps encoded polyline string into lat/lng coordinates
 export function decodePolyline(
   encoded: string
-): Array<{ latitude: number; longitude: number }> {
-  const points: Array<{ latitude: number; longitude: number }> = [];
+): { latitude: number; longitude: number }[] {
+  const points: { latitude: number; longitude: number }[] = [];
   let index = 0;
   let lat = 0;
   let lng = 0;

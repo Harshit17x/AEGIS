@@ -14,19 +14,22 @@ import { useSafety } from '../../context/SafetyContext';
 import { formatCoordinates } from '../../utils/format';
 
 export default function LiveLocationScreen() {
-  const { settings } = useAuth();
+  const { settings, user } = useAuth();
   const {
     currentLocation,
     liveSession,
+    activeSOS,
+    sharingError,
     refreshLocation,
     startLiveSharing,
     stopLiveSharing,
   } = useSafety();
   const [loading, setLoading] = useState(false);
 
+  const [error, setError] = useState('');
   useEffect(() => {
-    refreshLocation();
-  }, [refreshLocation]);
+    if (user) void refreshLocation();
+  }, [refreshLocation, user]);
 
   const shareUrl = liveSession
     ? liveSession.shareUrl || `${AppConfig.shareBaseUrl}?session=${liveSession.id}&token=${liveSession.shareToken}`
@@ -34,6 +37,7 @@ export default function LiveLocationScreen() {
 
   const handleToggleSharing = async () => {
     setLoading(true);
+    setError('');
     try {
       if (liveSession) {
         await stopLiveSharing();
@@ -42,7 +46,7 @@ export default function LiveLocationScreen() {
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unable to update live sharing.';
-      Alert.alert('Location Error', msg);
+      setError(liveSession ? 'Unable to confirm that sharing stopped. Please retry.' : msg);
     } finally {
       setLoading(false);
     }
@@ -54,9 +58,9 @@ export default function LiveLocationScreen() {
 
       <GlassCard accent={liveSession ? 'success' : 'default'} style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={styles.cardTitle}>GPS Tracking Status</Text>
+          <Text style={styles.cardTitle}>Trip and manual sharing</Text>
           <StatusBadge
-            label={liveSession ? 'Sharing Live' : 'Private'}
+            label={liveSession ? 'Link active' : 'Off'}
             tone={liveSession ? 'safe' : 'neutral'}
           />
         </View>
@@ -64,8 +68,15 @@ export default function LiveLocationScreen() {
           {currentLocation
             ? currentLocation.address ||
               formatCoordinates(currentLocation.latitude, currentLocation.longitude)
-            : 'Acquiring GPS coordinates...'}
+            : user ? 'No current position' : 'Sign in to share your location.'}
         </Text>
+        {activeSOS?.shareUrl ? (
+          <Text style={styles.meta}>An SOS link is also active. Manage it on the SOS screen.</Text>
+        ) : null}
+        {error || sharingError ? (
+          <Text accessibilityRole="alert" style={styles.warning}>{error || sharingError}</Text>
+        ) : null}
+        <Text style={styles.meta}>Keep Aegis open for updates. Anyone with the link can see your last shared position until you stop sharing or it expires.</Text>
         {liveSession ? (
           <Text style={styles.meta}>
             Session expires at {new Date(liveSession.expiresAt).toLocaleTimeString()}
@@ -74,6 +85,7 @@ export default function LiveLocationScreen() {
 
         <AegisButton
           title={liveSession ? 'Stop Live Sharing' : 'Start Expiring Live Share'}
+          disabled={!user}
           onPress={handleToggleSharing}
           loading={loading}
           variant={liveSession ? 'dangerOutline' : 'primary'}
@@ -151,6 +163,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     ...Typography.h3,
   },
+  warning: { ...Typography.body, color: Colors.warning },
   meta: {
     ...Typography.caption,
   },
