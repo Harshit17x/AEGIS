@@ -16,7 +16,6 @@ export default function EmergencySOSScreen() {
   const { settings } = useAuth();
   const {
     activeSOS,
-    currentLocation,
     contacts,
     sosLoading,
     activateSOS,
@@ -74,10 +73,9 @@ export default function EmergencySOSScreen() {
             <Text style={styles.cardTitle}>Incident Status</Text>
             <Text style={styles.meta}>Incident ID: {activeSOS.incidentId}</Text>
             <Text style={styles.meta}>
-              GPS:{' '}
-              {currentLocation
-                ? formatCoordinates(currentLocation.latitude, currentLocation.longitude)
-                : 'Acquiring...'}
+              {activeSOS.location
+                ? `Location at alert: ${formatCoordinates(activeSOS.location.latitude, activeSOS.location.longitude)}`
+                : 'Location unavailable at the time of this alert.'}
             </Text>
 
             <View style={styles.deliveryBox}>

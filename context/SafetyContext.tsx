@@ -19,6 +19,7 @@ import {
 } from '../services/firebase/firestore';
 import {
   getCurrentLocation,
+  getSOSLocation,
   watchLocationUpdates,
 } from '../services/location/locationService';
 import { sendLocalSafetyNotification } from '../services/notifications/notificationService';
@@ -36,6 +37,7 @@ import { useAuth } from './AuthContext';
 
 interface ActiveSOSState {
   incidentId: string;
+  location: GeoPoint | null;
   shareUrl: string;
   backendConfirmed: boolean;
   notificationSummary: NotificationSummary;
@@ -94,6 +96,7 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
             ? { ...prev, notificationSummary: ongoing.notificationSummary }
             : {
                 incidentId: ongoing.id,
+                location: ongoing.location ?? null,
                 shareUrl: ongoing.shareUrl || '',
                 backendConfirmed: ongoing.notificationSummary.pending === 0,
                 notificationSummary: ongoing.notificationSummary,
@@ -127,13 +130,9 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
       }
       setSosLoading(true);
       try {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        const loc = (await refreshLocation()) || {
-          latitude: 0,
-          longitude: 0,
-          accuracy: null,
-          timestamp: Date.now(),
-        };
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => null);
+        const loc = await getSOSLocation();
+        if (loc) setCurrentLocation(loc);
 
         const res = await triggerEmergencySOS({
           userId: user.uid,
@@ -144,6 +143,7 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
 
         const state: ActiveSOSState = {
           incidentId: res.incidentId,
+          location: loc,
           shareUrl: res.shareUrl,
           backendConfirmed: res.backendConfirmed,
           notificationSummary: res.notificationSummary,
@@ -151,19 +151,19 @@ export function SafetyProvider({ children }: { children: React.ReactNode }) {
         };
         setActiveSOS(state);
 
-        await sendLocalSafetyNotification(
+        void sendLocalSafetyNotification(
           'AEGIS SOS Activated',
           res.backendConfirmed
             ? formatAlertStatus(res.notificationSummary)
             : 'Incident recorded. Backend delivery unconfirmed — use direct call if needed.'
-        );
+        ).catch(() => null);
 
         return state;
       } finally {
         setSosLoading(false);
       }
     },
-    [user, refreshLocation, settings.locationSharingDefaultHours]
+    [user, settings.locationSharingDefaultHours]
   );
 
   // Optional shake gesture SOS trigger when explicitly enabled in Settings

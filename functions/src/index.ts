@@ -1,3 +1,4 @@
+import { alertLocation, alertMessage, AlertLocation } from './alerts';
 import * as crypto from 'crypto';
 import * as admin from 'firebase-admin';
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
@@ -6,8 +7,9 @@ admin.initializeApp();
 const db = admin.firestore();
 
 interface TriggerSOSInput {
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
+  locationAvailable?: boolean;
   accuracy?: number;
   address?: string;
   triggerMethod: 'sos_button' | 'gesture' | 'audio_guard' | 'manual';
@@ -28,19 +30,6 @@ function generateShareToken(): string {
   return crypto.randomBytes(24).toString('hex');
 }
 
-function isValidCoordinates(lat: unknown, lng: unknown): boolean {
-  return (
-    typeof lat === 'number' &&
-    typeof lng === 'number' &&
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180
-  );
-}
-
 async function dispatchContactNotification(
   contact: FirebaseFirestore.DocumentData,
   contactId: string,
@@ -48,12 +37,11 @@ async function dispatchContactNotification(
     userName: string;
     incidentId: string;
     shareUrl: string;
-    latitude: number;
-    longitude: number;
+    location: AlertLocation | null;
     title: string;
-    body: string;
   }
 ): Promise<NotificationDeliveryResult> {
+  const message = alertMessage(payload.userName, payload.location, payload.shareUrl);
   const fcmToken = typeof contact.fcmToken === 'string' ? contact.fcmToken.trim() : '';
 
   // 1. Try Firebase Cloud Messaging if the contact has a registered device token
@@ -63,14 +51,12 @@ async function dispatchContactNotification(
         token: fcmToken,
         notification: {
           title: payload.title,
-          body: payload.body,
+          body: message.body,
         },
         data: {
           type: 'AEGIS_SOS_ALERT',
           incidentId: payload.incidentId,
-          shareUrl: payload.shareUrl,
-          latitude: String(payload.latitude),
-          longitude: String(payload.longitude),
+          ...message.data,
         },
         android: {
           priority: 'high',
@@ -114,7 +100,7 @@ async function dispatchContactNotification(
         },
         body: JSON.stringify({
           to: contact.phone,
-          message: `${payload.title}: ${payload.body} Live location: ${payload.shareUrl}`,
+          message: `${payload.title}: ${message.sms}`,
           incidentId: payload.incidentId,
         }),
       });
@@ -168,8 +154,13 @@ export const triggerSOS = onCall(async (request) => {
   const uid = request.auth.uid;
   const data = request.data as TriggerSOSInput;
 
-  if (!data || !isValidCoordinates(data.latitude, data.longitude)) {
-    throw new HttpsError('invalid-argument', 'Valid GPS coordinates (latitude, longitude) are required.');
+  if (!data || typeof data !== 'object') {
+    throw new HttpsError('invalid-argument', 'SOS details are required.');
+  }
+  const location = alertLocation(data);
+  if (!location && data.locationAvailable !== false &&
+      !(data.latitude === 0 && data.longitude === 0 && data.locationAvailable === undefined)) {
+    throw new HttpsError('invalid-argument', 'Invalid coordinates. Indicate when GPS is unavailable.');
   }
 
   const now = admin.firestore.Timestamp.now();
@@ -177,7 +168,7 @@ export const triggerSOS = onCall(async (request) => {
   const expiresAt = admin.firestore.Timestamp.fromMillis(
     Date.now() + shareHours * 60 * 60 * 1000
   );
-  const shareToken = generateShareToken();
+  const shareToken = location ? generateShareToken() : '';
 
   const userDoc = await db.collection('users').doc(uid).get();
   const userName = userDoc.exists
@@ -195,29 +186,25 @@ export const triggerSOS = onCall(async (request) => {
     }
   }
 
-  const sessionRef = db.collection('live_locations').doc();
+  const sessionRef = location ? db.collection('live_locations').doc() : null;
   const baseShareUrl =
     process.env.SHARE_BASE_URL || 'https://aegis-safety.web.app/live';
-  const shareUrl = `${baseShareUrl}?session=${sessionRef.id}&token=${shareToken}`;
+  const shareUrl = sessionRef ? `${baseShareUrl}?session=${sessionRef.id}&token=${shareToken}` : '';
 
-  const currentLocation = {
-    latitude: data.latitude,
-    longitude: data.longitude,
-    accuracy: typeof data.accuracy === 'number' ? data.accuracy : null,
-    timestamp: Date.now(),
-  };
-
-  await sessionRef.set({
-    userId: uid,
-    incidentId: incidentRef.id,
-    shareToken,
-    isActive: true,
-    expiresAt,
-    currentLocation,
-    trail: [currentLocation],
-    createdAt: now,
-    updatedAt: now,
-  });
+  if (location && sessionRef) {
+    const currentLocation = { ...location, timestamp: Date.now() };
+    await sessionRef.set({
+      userId: uid,
+      incidentId: incidentRef.id,
+      shareToken,
+      isActive: true,
+      expiresAt,
+      currentLocation,
+      trail: [currentLocation],
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
 
   const contactsSnap = await db
     .collection('emergency_contacts')
@@ -233,10 +220,8 @@ export const triggerSOS = onCall(async (request) => {
         userName,
         incidentId: incidentRef.id,
         shareUrl,
-        latitude: data.latitude,
-        longitude: data.longitude,
+        location,
         title: `EMERGENCY SOS: ${userName}`,
-        body: `${userName} triggered an AEGIS SOS alert at ${data.latitude.toFixed(5)}, ${data.longitude.toFixed(5)}.`,
       }
     );
     deliveryResults.push(result);
@@ -272,13 +257,9 @@ export const triggerSOS = onCall(async (request) => {
       userId: uid,
       status: 'active',
       triggerMethod: data.triggerMethod || 'sos_button',
-      location: {
-        latitude: data.latitude,
-        longitude: data.longitude,
-        accuracy: typeof data.accuracy === 'number' ? data.accuracy : null,
-        address: typeof data.address === 'string' ? data.address : null,
-      },
-      liveLocationSessionId: sessionRef.id,
+      location,
+      locationAvailable: Boolean(location),
+      liveLocationSessionId: sessionRef?.id ?? '',
       shareToken,
       shareUrl,
       notificationSummary,
@@ -290,7 +271,7 @@ export const triggerSOS = onCall(async (request) => {
 
   return {
     incidentId: incidentRef.id,
-    liveLocationSessionId: sessionRef.id,
+    liveLocationSessionId: sessionRef?.id ?? '',
     shareUrl,
     shareToken,
     notificationSummary,
@@ -350,10 +331,11 @@ export const retryIncidentNotifications = onCall(async (request) => {
         userName,
         incidentId,
         shareUrl: incidentData.shareUrl || '',
-        latitude: incidentData.location.latitude,
-        longitude: incidentData.location.longitude,
+        location: alertLocation({
+          ...incidentData.location,
+          locationAvailable: incidentData.locationAvailable,
+        }),
         title: `EMERGENCY SOS (RETRY): ${userName}`,
-        body: `${userName} needs immediate assistance. Tap to view live location.`,
       }
     );
 

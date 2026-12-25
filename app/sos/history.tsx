@@ -62,8 +62,9 @@ export default function IncidentHistoryScreen() {
                 </View>
                 <Text style={styles.meta}>
                   Location:{' '}
-                  {inc.location.address ||
-                    formatCoordinates(inc.location.latitude, inc.location.longitude)}
+                  {inc.location
+                    ? inc.location.address || formatCoordinates(inc.location.latitude, inc.location.longitude)
+                    : 'Unavailable at the time of the alert'}
                 </Text>
                 <Text style={styles.meta}>
                   Trigger: {inc.triggerMethod} • Notifications:{' '}

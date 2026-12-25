@@ -19,7 +19,7 @@ export interface TriggerSOSResponse {
 
 export async function triggerEmergencySOS(params: {
   userId: string;
-  location: GeoPoint;
+  location: GeoPoint | null;
   triggerMethod: TriggerMethod;
   shareDurationHours?: number;
 }): Promise<TriggerSOSResponse> {
@@ -33,8 +33,9 @@ export async function triggerEmergencySOS(params: {
     try {
       const callable = httpsCallable<
         {
-          latitude: number;
-          longitude: number;
+          latitude: number | null;
+          longitude: number | null;
+          locationAvailable: boolean;
           accuracy?: number | null;
           address?: string | null;
           triggerMethod: TriggerMethod;
@@ -44,10 +45,11 @@ export async function triggerEmergencySOS(params: {
       >(functions, 'triggerSOS');
 
       const res = await callable({
-        latitude: params.location.latitude,
-        longitude: params.location.longitude,
-        accuracy: params.location.accuracy ?? null,
-        address: params.location.address ?? null,
+        locationAvailable: params.location !== null,
+        latitude: params.location?.latitude ?? null,
+        longitude: params.location?.longitude ?? null,
+        accuracy: params.location?.accuracy ?? null,
+        address: params.location?.address ?? null,
         triggerMethod: params.triggerMethod,
         shareDurationHours: params.shareDurationHours ?? 4,
       });

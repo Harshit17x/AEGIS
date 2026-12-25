@@ -54,8 +54,14 @@ service cloud.firestore {
       allow read: if isDocOwner();
       allow create: if willBeDocOwner()
         && request.resource.data.status in ['countdown', 'active']
-        && request.resource.data.location.latitude is number
-        && request.resource.data.location.longitude is number;
+        && (request.resource.data.location == null || (
+          request.resource.data.location.latitude is number
+          && request.resource.data.location.latitude >= -90
+          && request.resource.data.location.latitude <= 90
+          && request.resource.data.location.longitude is number
+          && request.resource.data.location.longitude >= -180
+          && request.resource.data.location.longitude <= 180
+        ));
       allow update: if isDocOwner()
         && request.resource.data.userId == resource.data.userId
         && request.resource.data.status in ['active', 'cancelled', 'resolved'];
