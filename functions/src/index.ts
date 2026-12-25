@@ -40,12 +40,16 @@ async function dispatchContactNotification(
     shareUrl: string;
     location: AlertLocation | null;
     title: string;
-  }
+  },
 ): Promise<NotificationDeliveryResult> {
   const message = alertMessage(
-    payload.userName, payload.location, payload.shareUrl, contact.shareLiveLocation
+    payload.userName,
+    payload.location,
+    payload.shareUrl,
+    contact.shareLiveLocation,
   );
-  const fcmToken = typeof contact.fcmToken === 'string' ? contact.fcmToken.trim() : '';
+  const fcmToken =
+    typeof contact.fcmToken === 'string' ? contact.fcmToken.trim() : '';
 
   // 1. Try Firebase Cloud Messaging if the contact has a registered device token
   if (fcmToken && contact.notifyPush !== false) {
@@ -78,7 +82,8 @@ async function dispatchContactNotification(
         providerMessageId: messageId,
       };
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'FCM delivery failed';
+      const message =
+        err instanceof Error ? err.message : 'FCM delivery failed';
       return {
         contactId,
         contactName: contact.name || 'Trusted Contact',
@@ -91,7 +96,11 @@ async function dispatchContactNotification(
 
   // 2. Try optional external SMS/Alert webhook if configured via Cloud Functions secret/env
   const smsWebhookUrl = process.env.SMS_WEBHOOK_URL;
-  if (smsWebhookUrl && contact.notifySms !== false && typeof contact.phone === 'string') {
+  if (
+    smsWebhookUrl &&
+    contact.notifySms !== false &&
+    typeof contact.phone === 'string'
+  ) {
     try {
       const response = await fetch(smsWebhookUrl, {
         method: 'POST',
@@ -118,7 +127,9 @@ async function dispatchContactNotification(
         };
       }
 
-      const data = (await response.json().catch(() => ({}))) as { messageId?: string };
+      const data = (await response.json().catch(() => ({}))) as {
+        messageId?: string;
+      };
       return {
         contactId,
         contactName: contact.name || 'Trusted Contact',
@@ -127,7 +138,8 @@ async function dispatchContactNotification(
         providerMessageId: data.messageId || 'webhook-accepted',
       };
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'SMS webhook request failed';
+      const message =
+        err instanceof Error ? err.message : 'SMS webhook request failed';
       return {
         contactId,
         contactName: contact.name || 'Trusted Contact',
@@ -151,8 +163,11 @@ async function dispatchContactNotification(
 
 function linkFor(sessionId: string, token: string) {
   const project = process.env.GCLOUD_PROJECT || admin.app().options.projectId;
-  const base = process.env.SHARE_BASE_URL || (project && `https://${project}.web.app/live`);
-  if (!base) throw new HttpsError('failed-precondition', 'Sharing is not configured.');
+  const base =
+    process.env.SHARE_BASE_URL ||
+    (project && `https://${project}.web.app/live`);
+  if (!base)
+    throw new HttpsError('failed-precondition', 'Sharing is not configured.');
   const url = new URL(base);
   url.searchParams.set('session', sessionId);
   url.searchParams.set('token', token);
@@ -164,10 +179,15 @@ function sharingExpiry(hours: unknown) {
   return admin.firestore.Timestamp.fromMillis(Date.now() + duration * 3600000);
 }
 
-export const startLiveShare = onCall(async ({auth, data}) => {
-  if (!auth) throw new HttpsError('unauthenticated', 'Sign in to share your location.');
-  const point = alertLocation({ ...data?.initialLocation, locationAvailable: true });
-  if (!point) throw new HttpsError('invalid-argument', 'A valid location is required.');
+export const startLiveShare = onCall(async ({ auth, data }) => {
+  if (!auth)
+    throw new HttpsError('unauthenticated', 'Sign in to share your location.');
+  const point = alertLocation({
+    ...data?.initialLocation,
+    locationAvailable: true,
+  });
+  if (!point)
+    throw new HttpsError('invalid-argument', 'A valid location is required.');
   const ref = db.collection('live_locations').doc();
   const shareToken = generateShareToken();
   const shareUrl = linkFor(ref.id, shareToken);
@@ -175,19 +195,32 @@ export const startLiveShare = onCall(async ({auth, data}) => {
   const expiresAt = sharingExpiry(data.durationHours);
   const currentLocation = { ...point, timestamp: now.toMillis() };
   const session = {
-    userId: auth.uid, shareToken, isActive: true, expiresAt,
-    currentLocation, trail: [currentLocation], createdAt: now, updatedAt: now,
+    userId: auth.uid,
+    shareToken,
+    isActive: true,
+    expiresAt,
+    currentLocation,
+    trail: [currentLocation],
+    createdAt: now,
+    updatedAt: now,
   };
   await ref.create(session);
   return {
-    ...session, id: ref.id, shareUrl, expiresAt: expiresAt.toMillis(),
-    createdAt: now.toMillis(), updatedAt: now.toMillis(),
+    ...session,
+    id: ref.id,
+    shareUrl,
+    expiresAt: expiresAt.toMillis(),
+    createdAt: now.toMillis(),
+    updatedAt: now.toMillis(),
   };
 });
 
 export const triggerSOS = onCall(async (request) => {
   if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Authentication is required to trigger SOS.');
+    throw new HttpsError(
+      'unauthenticated',
+      'Authentication is required to trigger SOS.',
+    );
   }
 
   const uid = request.auth.uid;
@@ -197,9 +230,19 @@ export const triggerSOS = onCall(async (request) => {
     throw new HttpsError('invalid-argument', 'SOS details are required.');
   }
   const location = alertLocation(data);
-  if (!location && data.locationAvailable !== false &&
-      !(data.latitude === 0 && data.longitude === 0 && data.locationAvailable === undefined)) {
-    throw new HttpsError('invalid-argument', 'Invalid coordinates. Indicate when GPS is unavailable.');
+  if (
+    !location &&
+    data.locationAvailable !== false &&
+    !(
+      data.latitude === 0 &&
+      data.longitude === 0 &&
+      data.locationAvailable === undefined
+    )
+  ) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Invalid coordinates. Indicate when GPS is unavailable.',
+    );
   }
 
   const now = admin.firestore.Timestamp.now();
@@ -210,49 +253,98 @@ export const triggerSOS = onCall(async (request) => {
     ? (userDoc.data()?.displayName as string) || 'AEGIS User'
     : 'AEGIS User';
 
+  if (
+    data.incidentId !== undefined &&
+    (typeof data.incidentId !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(data.incidentId))
+  ) {
+    throw new HttpsError('invalid-argument', 'Invalid incident ID.');
+  }
   const incidentRef = data.incidentId
     ? db.collection('emergency_incidents').doc(data.incidentId)
     : db.collection('emergency_incidents').doc();
-
-  if (data.incidentId) {
-    const existing = await incidentRef.get();
-    if (existing.exists && existing.data()?.userId !== uid) {
-      throw new HttpsError('permission-denied', 'Cannot update another user incident.');
-    }
-  }
 
   const contactsSnap = await db
     .collection('emergency_contacts')
     .where('userId', '==', uid)
     .get();
 
-  const allowSharing = location && contactsSnap.docs.some((doc) => {
-    const contact = doc.data();
-    return contact.shareLiveLocation === true &&
-      (contact.notifyPush !== false || contact.notifySms !== false);
-  });
+  const allowSharing =
+    location &&
+    contactsSnap.docs.some((doc) => {
+      const contact = doc.data();
+      return (
+        contact.shareLiveLocation === true &&
+        (contact.notifyPush !== false || contact.notifySms !== false)
+      );
+    });
   const shareToken = allowSharing ? generateShareToken() : '';
-  const sessionRef = allowSharing ? db.collection('live_locations').doc() : null;
+  const sessionRef = allowSharing
+    ? db.collection('live_locations').doc()
+    : null;
   const shareUrl = sessionRef ? linkFor(sessionRef.id, shareToken) : '';
   const shareExpiresAt = sessionRef ? expiresAt.toMillis() : null;
 
-  if (location && sessionRef) {
-    const currentLocation = { ...location, timestamp: Date.now() };
-    await sessionRef.set({
+  // Reserve the incident and its link before contacting any external provider.
+  // A lost response may be retried with the same ID without duplicating alerts.
+  await db.runTransaction(async (transaction) => {
+    const existing = (await transaction.get(incidentRef)).data();
+    if (existing) {
+      if (existing.userId !== uid)
+        throw new HttpsError('permission-denied', 'Not your incident.');
+      if (
+        existing.status !== 'active' ||
+        existing.dispatchState ||
+        !existing.notificationSummary?.pending ||
+        existing.notificationSummary.total !== 0
+      ) {
+        throw new HttpsError(
+          'failed-precondition',
+          'Dispatch already started or incident closed. Check incident history.',
+        );
+      }
+    }
+    if (location && sessionRef) {
+      const currentLocation = { ...location, timestamp: now.toMillis() };
+      transaction.create(sessionRef, {
+        userId: uid,
+        incidentId: incidentRef.id,
+        shareToken,
+        isActive: true,
+        expiresAt,
+        currentLocation,
+        trail: [currentLocation],
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    transaction.set(incidentRef, {
       userId: uid,
-      incidentId: incidentRef.id,
+      status: 'active',
+      dispatchState: 'sending',
+      triggerMethod:
+        existing?.triggerMethod || data.triggerMethod || 'sos_button',
+      location,
+      locationAvailable: Boolean(location),
+      liveLocationSessionId: sessionRef?.id ?? '',
+      shareExpiresAt,
       shareToken,
-      isActive: true,
-      expiresAt,
-      currentLocation,
-      trail: [currentLocation],
-      createdAt: now,
+      shareUrl,
+      notificationSummary: {
+        total: contactsSnap.size,
+        sent: 0,
+        delivered: 0,
+        failed: 0,
+        pending: contactsSnap.size,
+      },
+      createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     });
-  }
+  });
 
   const deliveryResults: NotificationDeliveryResult[] = [];
   for (const contactDoc of contactsSnap.docs) {
+    if ((await incidentRef.get()).data()?.status !== 'active') break;
     const result = await dispatchContactNotification(
       contactDoc.data(),
       contactDoc.id,
@@ -262,7 +354,7 @@ export const triggerSOS = onCall(async (request) => {
         shareUrl,
         location,
         title: `EMERGENCY SOS: ${userName}`,
-      }
+      },
     );
     deliveryResults.push(result);
 
@@ -281,7 +373,9 @@ export const triggerSOS = onCall(async (request) => {
     });
   }
 
-  const delivered = deliveryResults.filter((r) => r.status === 'delivered').length;
+  const delivered = deliveryResults.filter(
+    (r) => r.status === 'delivered',
+  ).length;
   const failed = deliveryResults.filter((r) => r.status === 'failed').length;
 
   const notificationSummary = {
@@ -292,23 +386,11 @@ export const triggerSOS = onCall(async (request) => {
     pending: 0,
   };
 
-  await incidentRef.set(
-    {
-      userId: uid,
-      status: 'active',
-      triggerMethod: data.triggerMethod || 'sos_button',
-      location,
-      locationAvailable: Boolean(location),
-      liveLocationSessionId: sessionRef?.id ?? '',
-      shareExpiresAt,
-      shareToken,
-      shareUrl,
-      notificationSummary,
-      createdAt: now,
-      updatedAt: now,
-    },
-    { merge: true }
-  );
+  await incidentRef.update({
+    dispatchState: 'complete',
+    notificationSummary,
+    updatedAt: admin.firestore.Timestamp.now(),
+  });
 
   return {
     incidentId: incidentRef.id,
@@ -340,19 +422,35 @@ export const retryIncidentNotifications = onCall(async (request) => {
 
   const incidentData = incidentSnap.data()!;
   if (incidentData.userId !== uid) {
-    throw new HttpsError('permission-denied', 'Not authorized to retry this incident.');
+    throw new HttpsError(
+      'permission-denied',
+      'Not authorized to retry this incident.',
+    );
   }
 
   if (incidentData.status !== 'active') {
     throw new HttpsError('failed-precondition', 'This incident has ended.');
   }
 
+  if (
+    incidentData.dispatchState === 'sending' ||
+    incidentData.notificationSummary?.pending
+  ) {
+    throw new HttpsError(
+      'failed-precondition',
+      'No confirmed dispatch to retry yet.',
+    );
+  }
   const sessionId = incidentData.liveLocationSessionId;
   const session = sessionId
     ? (await db.collection('live_locations').doc(sessionId).get()).data()
     : null;
-  const canShare = session && session.userId === uid && session.incidentId === incidentId &&
-    session.shareToken === incidentData.shareToken && activeUntil(session);
+  const canShare =
+    session &&
+    session.userId === uid &&
+    session.incidentId === incidentId &&
+    session.shareToken === incidentData.shareToken &&
+    activeUntil(session);
 
   const failedLogsSnap = await db
     .collection('notification_logs')
@@ -376,6 +474,19 @@ export const retryIncidentNotifications = onCall(async (request) => {
       .get();
 
     if (!contactSnap.exists || contactSnap.data()?.userId !== uid) continue;
+    const claimed = await db.runTransaction(async (transaction) => {
+      const incident = (await transaction.get(incidentRef)).data();
+      const log = (await transaction.get(logDoc.ref)).data();
+      if (
+        incident?.status !== 'active' ||
+        log?.status !== 'failed' ||
+        log.userId !== uid
+      )
+        return false;
+      transaction.update(logDoc.ref, { status: 'queued', updatedAt: now });
+      return true;
+    });
+    if (!claimed) continue;
 
     const result = await dispatchContactNotification(
       contactSnap.data()!,
@@ -389,7 +500,7 @@ export const retryIncidentNotifications = onCall(async (request) => {
           locationAvailable: incidentData.locationAvailable,
         }),
         title: `EMERGENCY SOS (RETRY): ${userName}`,
-      }
+      },
     );
 
     if (result.status === 'delivered') {
@@ -423,7 +534,7 @@ export const retryIncidentNotifications = onCall(async (request) => {
     sent: delivered,
     delivered,
     failed,
-    pending: 0,
+    pending: allLogsSnap.size - delivered - failed,
   };
 
   await incidentRef.update({
@@ -443,27 +554,41 @@ async function finishSession(
   uid: string,
   id: string,
   status: 'cancelled' | 'resolved' | 'arrived',
-  reason?: string
+  reason?: string,
 ) {
   if (typeof id !== 'string' || !id || id.includes('/')) {
     throw new HttpsError('invalid-argument', 'A valid record ID is required.');
   }
   const isTrip = status === 'arrived';
-  const ref = db.collection(isTrip ? 'trip_sessions' : 'emergency_incidents').doc(id);
+  const ref = db
+    .collection(isTrip ? 'trip_sessions' : 'emergency_incidents')
+    .doc(id);
   await db.runTransaction(async (transaction) => {
     const record = (await transaction.get(ref)).data();
     if (!record) throw new HttpsError('not-found', 'Record not found.');
-    if (record.userId !== uid) throw new HttpsError('permission-denied', 'Not your record.');
+    if (record.userId !== uid)
+      throw new HttpsError('permission-denied', 'Not your record.');
     if (record.status !== 'active' && record.status !== status) {
-      throw new HttpsError('failed-precondition', 'This record has already been closed.');
+      throw new HttpsError(
+        'failed-precondition',
+        'This record has already been closed.',
+      );
     }
     const now = admin.firestore.Timestamp.now();
     if (record.liveLocationSessionId) {
-      const sessionRef = db.collection('live_locations').doc(record.liveLocationSessionId);
+      const sessionRef = db
+        .collection('live_locations')
+        .doc(record.liveLocationSessionId);
       const session = (await transaction.get(sessionRef)).data();
       if (session) {
-        if (session.userId !== uid || (isTrip ? session.incidentId : session.incidentId !== id)) {
-          throw new HttpsError('permission-denied', 'The linked session does not match.');
+        if (
+          session.userId !== uid ||
+          (isTrip ? session.incidentId : session.incidentId !== id)
+        ) {
+          throw new HttpsError(
+            'permission-denied',
+            'The linked session does not match.',
+          );
         }
         transaction.update(sessionRef, { isActive: false, updatedAt: now });
       }
@@ -472,21 +597,25 @@ async function finishSession(
       transaction.update(ref, {
         status,
         [status + 'At']: now,
-        ...(status === 'cancelled' ? { cancellationReason: reason || 'False alarm' } : {}),
+        ...(status === 'cancelled'
+          ? { cancellationReason: reason || 'False alarm' }
+          : {}),
         updatedAt: now,
       });
     }
   });
 }
 
-export const cancelSOS = onCall(async ({auth, data}) => {
-  if (!auth) throw new HttpsError('unauthenticated', 'Authentication required.');
+export const cancelSOS = onCall(async ({ auth, data }) => {
+  if (!auth)
+    throw new HttpsError('unauthenticated', 'Authentication required.');
   await finishSession(auth.uid, data?.incidentId, 'cancelled', data?.reason);
   return { incidentId: data.incidentId, status: 'cancelled' };
 });
 
-export const resolveSOS = onCall(async ({auth, data}) => {
-  if (!auth) throw new HttpsError('unauthenticated', 'Authentication required.');
+export const resolveSOS = onCall(async ({ auth, data }) => {
+  if (!auth)
+    throw new HttpsError('unauthenticated', 'Authentication required.');
   await finishSession(auth.uid, data?.incidentId, 'resolved');
   return { incidentId: data.incidentId, status: 'resolved' };
 });
@@ -497,7 +626,8 @@ export const getSharedLocation = onRequest(async (req, res) => {
     res.status(405).set('Allow', 'GET').end();
     return;
   }
-  const sessionId = typeof req.query.session === 'string' ? req.query.session : '';
+  const sessionId =
+    typeof req.query.session === 'string' ? req.query.session : '';
   const token = typeof req.query.token === 'string' ? req.query.token : '';
 
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId) || !token) {
@@ -505,7 +635,10 @@ export const getSharedLocation = onRequest(async (req, res) => {
     return;
   }
 
-  const sessionSnap = await db.collection('live_locations').doc(sessionId).get();
+  const sessionSnap = await db
+    .collection('live_locations')
+    .doc(sessionId)
+    .get();
   if (!sessionSnap.exists) {
     res.status(404).json({ error: 'Location sharing session not found.' });
     return;
@@ -518,16 +651,26 @@ export const getSharedLocation = onRequest(async (req, res) => {
   }
 
   if (session.incidentId) {
-    const incident = (await db.collection('emergency_incidents').doc(session.incidentId).get()).data();
-    if (!incident || incident.status !== 'active' || incident.userId !== session.userId ||
-        incident.liveLocationSessionId !== sessionId) {
+    const incident = (
+      await db.collection('emergency_incidents').doc(session.incidentId).get()
+    ).data();
+    if (
+      !incident ||
+      incident.status !== 'active' ||
+      incident.userId !== session.userId ||
+      incident.liveLocationSessionId !== sessionId
+    ) {
       res.status(410).json({ error: 'This incident has ended.' });
       return;
     }
   }
   const expiresAtMs = activeUntil(session);
   if (!expiresAtMs) {
-    res.status(410).json({ error: 'This live location sharing session has expired or ended.' });
+    res
+      .status(410)
+      .json({
+        error: 'This live location sharing session has expired or ended.',
+      });
     return;
   }
 
@@ -536,13 +679,16 @@ export const getSharedLocation = onRequest(async (req, res) => {
     isActive: session.isActive,
     currentLocation: session.currentLocation,
     trailCount: Array.isArray(session.trail) ? session.trail.length : 0,
-    updatedAt: epochMillis(session.updatedAt) ?? epochMillis(session.currentLocation?.timestamp),
+    updatedAt:
+      epochMillis(session.updatedAt) ??
+      epochMillis(session.currentLocation?.timestamp),
     expiresAt: expiresAtMs,
   });
 });
 
-export const notifyTripArrival = onCall(async ({auth, data}) => {
-  if (!auth) throw new HttpsError('unauthenticated', 'Authentication required.');
+export const notifyTripArrival = onCall(async ({ auth, data }) => {
+  if (!auth)
+    throw new HttpsError('unauthenticated', 'Authentication required.');
   await finishSession(auth.uid, data?.tripId, 'arrived');
   return { tripId: data.tripId, status: 'arrived' };
 });

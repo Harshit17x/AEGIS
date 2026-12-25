@@ -1,10 +1,12 @@
 import { httpsCallable } from 'firebase/functions';
-import { addDoc, collection, doc, runTransaction } from 'firebase/firestore';
 import {
-  GeoPoint,
-  NotificationSummary,
-  TriggerMethod,
-} from '../../types';
+  collection,
+  doc,
+  runTransaction,
+  setDoc,
+  Timestamp,
+} from 'firebase/firestore';
+import { GeoPoint, NotificationSummary, TriggerMethod } from '../../types';
 import { getFirebaseServices } from '../firebase/client';
 
 export interface TriggerSOSResponse {
@@ -20,6 +22,7 @@ export interface TriggerSOSResponse {
 
 export async function triggerEmergencySOS(params: {
   userId: string;
+  incidentId?: string;
   location: GeoPoint | null;
   triggerMethod: TriggerMethod;
   shareDurationHours?: number;
@@ -29,11 +32,14 @@ export async function triggerEmergencySOS(params: {
     throw new Error('Firebase is not configured. Cannot create SOS incident.');
   }
 
-  // Try Cloud Function first for authoritative server-side notification dispatch & delivery tracking
+  const incidentRef = params.incidentId
+    ? doc(db, 'emergency_incidents', params.incidentId)
+    : doc(collection(db, 'emergency_incidents'));
   if (functions) {
     try {
       const callable = httpsCallable<
         {
+          incidentId: string;
           latitude: number | null;
           longitude: number | null;
           locationAvailable: boolean;
@@ -46,6 +52,7 @@ export async function triggerEmergencySOS(params: {
       >(functions, 'triggerSOS');
 
       const res = await callable({
+        incidentId: incidentRef.id,
         locationAvailable: params.location !== null,
         latitude: params.location?.latitude ?? null,
         longitude: params.location?.longitude ?? null,
@@ -60,10 +67,8 @@ export async function triggerEmergencySOS(params: {
         backendConfirmed: true,
       };
     } catch (err: unknown) {
-      // Fall through to local Firestore incident creation so the incident is still logged,
-      // while honestly reporting that backend notification delivery was NOT confirmed.
-      const msg = err instanceof Error ? err.message : 'Cloud Function unreachable';
-      const now = Date.now();
+      if (params.incidentId) throw err;
+      const now = Timestamp.now();
       const pendingSummary: NotificationSummary = {
         total: 0,
         sent: 0,
@@ -72,15 +77,18 @@ export async function triggerEmergencySOS(params: {
         pending: 1,
       };
 
-      const incidentRef = await addDoc(collection(db, 'emergency_incidents'), {
+      // Queue a create-only fallback. Rules prevent overwriting a server dispatch
+      // after a lost response. Do not block emergency controls on an offline write.
+      void setDoc(incidentRef, {
         userId: params.userId,
         status: 'active',
         triggerMethod: params.triggerMethod,
         location: params.location,
         notificationSummary: pendingSummary,
-        notes: `Created offline/fallback; backend dispatch failed: ${msg}`,
         createdAt: now,
         updatedAt: now,
+      }).catch(() => {
+        // The incident subscription remains authoritative if the callable won.
       });
 
       return {
@@ -90,7 +98,7 @@ export async function triggerEmergencySOS(params: {
         shareToken: '',
         notificationSummary: pendingSummary,
         backendConfirmed: false,
-        errorMessage: `Backend notification dispatch could not be confirmed (${msg}). Use direct call or retry.`,
+        errorMessage: 'Unable to confirm dispatch. Call directly or retry.',
       };
     }
   }
@@ -98,13 +106,21 @@ export async function triggerEmergencySOS(params: {
   throw new Error('Firebase Functions not initialized.');
 }
 
-async function finishSOS(incidentId: string, status: 'resolved' | 'cancelled', reason?: string) {
+async function finishSOS(
+  incidentId: string,
+  status: 'resolved' | 'cancelled',
+  reason?: string,
+) {
   const { functions, db } = getFirebaseServices();
   if (!db) throw new Error('Unable to confirm that sharing stopped.');
   if (functions) {
     try {
-      await httpsCallable(functions, status === 'resolved' ? 'resolveSOS' : 'cancelSOS')({
-        incidentId, ...(reason ? { reason } : {}),
+      await httpsCallable(
+        functions,
+        status === 'resolved' ? 'resolveSOS' : 'cancelSOS',
+      )({
+        incidentId,
+        ...(reason ? { reason } : {}),
       });
       return;
     } catch {
@@ -114,14 +130,18 @@ async function finishSOS(incidentId: string, status: 'resolved' | 'cancelled', r
   await runTransaction(db, async (transaction) => {
     const incidentRef = doc(db, 'emergency_incidents', incidentId);
     const incident = (await transaction.get(incidentRef)).data();
-    if (!incident || (incident.status !== 'active' && incident.status !== status)) {
+    if (
+      !incident ||
+      (incident.status !== 'active' && incident.status !== status)
+    ) {
       throw new Error('Unable to close this incident. Refresh and try again.');
     }
     const now = Date.now();
     if (incident.liveLocationSessionId) {
       const session = doc(db, 'live_locations', incident.liveLocationSessionId);
       const current = (await transaction.get(session)).data();
-      if (current?.incidentId !== incidentId) throw new Error('Unable to verify linked session.');
+      if (current?.incidentId !== incidentId)
+        throw new Error('Unable to verify linked session.');
       transaction.update(session, { isActive: false, updatedAt: now });
     }
     if (incident.status === 'active') {
@@ -135,7 +155,10 @@ async function finishSOS(incidentId: string, status: 'resolved' | 'cancelled', r
   });
 }
 
-export function cancelEmergencySOS(incidentId: string, reason = 'User cancelled false alarm') {
+export function cancelEmergencySOS(
+  incidentId: string,
+  reason = 'User cancelled false alarm',
+) {
   return finishSOS(incidentId, 'cancelled', reason);
 }
 
@@ -144,8 +167,11 @@ export function resolveEmergencySOS(incidentId: string) {
 }
 
 export async function retryFailedNotifications(
-  incidentId: string
-): Promise<{ newlyDelivered: number; notificationSummary: NotificationSummary }> {
+  incidentId: string,
+): Promise<{
+  newlyDelivered: number;
+  notificationSummary: NotificationSummary;
+}> {
   const { functions } = getFirebaseServices();
   if (!functions) {
     throw new Error('Firebase Functions not available.');

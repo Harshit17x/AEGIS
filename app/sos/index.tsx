@@ -44,14 +44,19 @@ export default function EmergencySOSScreen() {
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not confirm the change. Please retry.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not confirm the change. Please retry.',
+      );
     }
   };
-  const finish = (cancelled: boolean) => runAction(async () => {
-    if (cancelled) await cancelSOS('User confirmed false alarm');
-    else await resolveSOS();
-    router.replace('/(tabs)/home');
-  });
+  const finish = (cancelled: boolean) =>
+    runAction(async () => {
+      if (cancelled) await cancelSOS('User confirmed false alarm');
+      else await resolveSOS();
+      router.replace('/(tabs)/home');
+    });
 
   const primaryContact = contacts.find((c) => c.isPrimary) || contacts[0];
 
@@ -65,7 +70,11 @@ export default function EmergencySOSScreen() {
         />
       </View>
 
-      {error ? <Text accessibilityRole="alert" style={styles.warnText}>{error}</Text> : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={styles.warnText}>
+          {error}
+        </Text>
+      ) : null}
       {activeSOS ? (
         <>
           <GlassCard accent="sos" style={styles.card}>
@@ -78,7 +87,9 @@ export default function EmergencySOSScreen() {
             </Text>
 
             {activeSOS.trackingError ? (
-              <Text accessibilityRole="alert" style={styles.warnText}>{activeSOS.trackingError}</Text>
+              <Text accessibilityRole="alert" style={styles.warnText}>
+                {activeSOS.trackingError}
+              </Text>
             ) : null}
             <View style={styles.deliveryBox}>
               <Text style={styles.deliveryTitle}>
@@ -94,9 +105,14 @@ export default function EmergencySOSScreen() {
               ) : null}
             </View>
 
-            {activeSOS.notificationSummary.failed > 0 || !activeSOS.backendConfirmed ? (
+            {activeSOS.notificationSummary.failed > 0 ||
+            !activeSOS.backendConfirmed ? (
               <AegisButton
-                title="Retry Failed Notifications"
+                title={
+                  activeSOS.backendConfirmed
+                    ? 'Retry failed alerts'
+                    : 'Retry dispatch'
+                }
                 onPress={() => runAction(retrySOSNotifications)}
                 loading={sosLoading}
                 variant="secondary"
@@ -109,7 +125,8 @@ export default function EmergencySOSScreen() {
             <GlassCard style={styles.card}>
               <Text style={styles.cardTitle}>Live Location Sharing Link</Text>
               <Text style={styles.meta}>
-                Keep Aegis open for location updates. Anyone with this link can view the last shared position.
+                Keep Aegis open for location updates. Anyone with this link can
+                view the last shared position.
               </Text>
               <Text style={styles.linkText} selectable>
                 {activeSOS.shareUrl}
@@ -137,7 +154,9 @@ export default function EmergencySOSScreen() {
             <Text style={styles.cardTitle}>Direct Emergency Calls</Text>
             <AegisButton
               title={`Call Local Emergency (${settings.localEmergencyNumber})`}
-              onPress={() => Linking.openURL(`tel:${settings.localEmergencyNumber}`)}
+              onPress={() =>
+                Linking.openURL(`tel:${settings.localEmergencyNumber}`)
+              }
               variant="sos"
               icon="call"
             />
@@ -158,16 +177,24 @@ export default function EmergencySOSScreen() {
           )}
           <View style={styles.rowBtns}>
             <AegisButton
-              title={confirmCancel ? 'Confirm cancellation' : 'Cancel false alarm'}
+              title={
+                confirmCancel ? 'Confirm cancellation' : 'Cancel false alarm'
+              }
               disabled={sosLoading}
-              onPress={() => confirmCancel ? finish(true) : setConfirmCancel(true)}
+              onPress={() =>
+                confirmCancel ? finish(true) : setConfirmCancel(true)
+              }
               variant="dangerOutline"
               style={styles.flexBtn}
             />
             <AegisButton
-              title={confirmCancel ? 'Keep SOS active' : 'Mark safe and resolve'}
+              title={
+                confirmCancel ? 'Keep SOS active' : 'Mark safe and resolve'
+              }
               disabled={sosLoading}
-              onPress={() => confirmCancel ? setConfirmCancel(false) : finish(false)}
+              onPress={() =>
+                confirmCancel ? setConfirmCancel(false) : finish(false)
+              }
               variant="primary"
               style={styles.flexBtn}
             />
@@ -177,7 +204,8 @@ export default function EmergencySOSScreen() {
         <GlassCard style={styles.card}>
           <Text style={styles.cardTitle}>No Active Emergency</Text>
           <Text style={styles.meta}>
-            If you need immediate assistance, you can trigger SOS now or return to the Home Dashboard.
+            If you need immediate assistance, you can trigger SOS now or return
+            to the Home Dashboard.
           </Text>
           <AegisButton
             title="Trigger Emergency SOS Now"

@@ -209,3 +209,30 @@ test('legacy manual sessions return their actual last update and reject expiry',
   await ref.update({ expiresAt: timestamp });
   assert.equal((await read(ref.id, 'local')).code, 410);
 });
+
+test('an unconfirmed incident retries once under the same ID and cannot be reopened', async () => {
+  const user = randomUUID();
+  await contact(user, true);
+  const ref = await db.collection('emergency_incidents').add({
+    userId: user,
+    status: 'active',
+    location: null,
+    notificationSummary: { total: 0, pending: 1 },
+  });
+  const incidentId = ref.id;
+  await assert.rejects(
+    call(api.retryIncidentNotifications, { incidentId }, user),
+    { code: 'failed-precondition' },
+  );
+  const count = messages.length;
+  const result = await call(api.triggerSOS, { incidentId, ...point }, user);
+  assert.equal(result.incidentId, incidentId);
+  await assert.rejects(call(api.triggerSOS, { incidentId, ...point }, user), {
+    code: 'failed-precondition',
+  });
+  assert.equal(messages.length, count + 1);
+  await call(api.resolveSOS, { incidentId }, user);
+  await assert.rejects(call(api.triggerSOS, { incidentId, ...point }, user), {
+    code: 'failed-precondition',
+  });
+});

@@ -1,7 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { trackSession } from '../services/location/tracking';
 import { Accelerometer } from 'expo-sensors';
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Platform } from 'react-native';
 import {
   cancelEmergencySOS,
@@ -41,6 +48,7 @@ interface ActiveSOSState {
   shareExpiresAt?: number | null;
   trackingError?: string;
   location: GeoPoint | null;
+  triggerMethod: TriggerMethod;
   shareUrl: string;
   backendConfirmed: boolean;
   notificationSummary: NotificationSummary;
@@ -79,7 +87,9 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
   const [incidents, setIncidents] = useState<EmergencyIncident[]>([]);
   const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
   const [currentLocation, setCurrentLocation] = useState<GeoPoint | null>(null);
-  const [liveSession, setLiveSession] = useState<LiveLocationSession | null>(null);
+  const [liveSession, setLiveSession] = useState<LiveLocationSession | null>(
+    null,
+  );
   const [activeSOS, setActiveSOS] = useState<ActiveSOSState | null>(null);
   const [sosLoading, setSosLoading] = useState(false);
 
@@ -97,17 +107,18 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
       if (!ongoing) setActiveSOS(null);
       if (ongoing) {
         setActiveSOS((prev) =>
-          prev && prev.incidentId === ongoing.id
+          prev && prev.incidentId === ongoing.id && prev.backendConfirmed
             ? { ...prev, notificationSummary: ongoing.notificationSummary }
             : {
                 incidentId: ongoing.id,
+                triggerMethod: ongoing.triggerMethod,
                 liveLocationSessionId: ongoing.liveLocationSessionId,
                 shareExpiresAt: ongoing.shareExpiresAt,
                 location: ongoing.location ?? null,
                 shareUrl: ongoing.shareUrl || '',
                 backendConfirmed: ongoing.notificationSummary.pending === 0,
                 notificationSummary: ongoing.notificationSummary,
-              }
+              },
         );
       }
     });
@@ -140,7 +151,9 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
       triggering.current = true;
       setSosLoading(true);
       try {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => null);
+        void Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Error,
+        ).catch(() => null);
         const loc = await getSOSLocation();
         if (loc) setCurrentLocation(loc);
 
@@ -156,18 +169,23 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
           liveLocationSessionId: res.liveLocationSessionId,
           shareExpiresAt: res.shareExpiresAt,
           location: loc,
+          triggerMethod: method,
           shareUrl: res.shareUrl,
           backendConfirmed: res.backendConfirmed,
           notificationSummary: res.notificationSummary,
           errorMessage: res.errorMessage,
         };
-        setActiveSOS(state);
+        setActiveSOS((current) =>
+          current?.incidentId === state.incidentId && current.backendConfirmed
+            ? current
+            : state,
+        );
 
         void sendLocalSafetyNotification(
           'AEGIS SOS Activated',
           res.backendConfirmed
             ? formatAlertStatus(res.notificationSummary)
-            : 'Incident recorded. Backend delivery unconfirmed — use direct call if needed.'
+            : 'Dispatch unconfirmed. Call directly if needed.',
         ).catch(() => null);
 
         return state;
@@ -176,7 +194,7 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
         setSosLoading(false);
       }
     },
-    [user, settings.locationSharingDefaultHours, activeSOS]
+    [user, settings.locationSharingDefaultHours, activeSOS],
   );
 
   // Optional shake gesture SOS trigger when explicitly enabled in Settings
@@ -199,7 +217,13 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
       }
     });
     return () => sub.remove();
-  }, [user, settings.gestureTriggerEnabled, settings.gestureType, activeSOS, activateSOS]);
+  }, [
+    user,
+    settings.gestureTriggerEnabled,
+    settings.gestureType,
+    activeSOS,
+    activateSOS,
+  ]);
 
   const cancelSOS = useCallback(
     async (reason?: string) => {
@@ -212,7 +236,7 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
         setSosLoading(false);
       }
     },
-    [activeSOS]
+    [activeSOS],
   );
 
   const resolveSOS = useCallback(async () => {
@@ -227,29 +251,48 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
   }, [activeSOS]);
 
   const retrySOSNotifications = useCallback(async () => {
-    if (!activeSOS) return;
+    if (!activeSOS || !user || sosLoading) return;
     setSosLoading(true);
     try {
-      const result = await retryFailedNotifications(activeSOS.incidentId);
+      const { incidentId } = activeSOS;
+      if (
+        !activeSOS.backendConfirmed &&
+        activeSOS.notificationSummary.total === 0
+      ) {
+        const location = await getSOSLocation();
+        await triggerEmergencySOS({
+          userId: user.uid,
+          incidentId,
+          location,
+          triggerMethod: activeSOS.triggerMethod,
+          shareDurationHours: settings.locationSharingDefaultHours,
+        });
+        // The incident listener supplies the fresh position and session.
+        return;
+      }
+      const result = await retryFailedNotifications(incidentId);
       setActiveSOS((prev) =>
-        prev
+        prev?.incidentId === incidentId
           ? {
               ...prev,
-              backendConfirmed: true,
+              backendConfirmed: result.notificationSummary.pending === 0,
               notificationSummary: result.notificationSummary,
+              errorMessage: undefined,
             }
-          : prev
+          : prev,
       );
     } finally {
       setSosLoading(false);
     }
-  }, [activeSOS]);
+  }, [activeSOS, user, sosLoading, settings.locationSharingDefaultHours]);
 
   const startLiveSharing = useCallback(
     async (durationHours = settings.locationSharingDefaultHours) => {
       if (!user) throw new Error('Sign in required for live location sharing.');
       if (startingShare.current || liveSession) {
-        throw new Error('Stop the current sharing session before starting another.');
+        throw new Error(
+          'Stop the current sharing session before starting another.',
+        );
       }
       startingShare.current = true;
       try {
@@ -267,7 +310,7 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
         startingShare.current = false;
       }
     },
-    [user, settings.locationSharingDefaultHours, liveSession]
+    [user, settings.locationSharingDefaultHours, liveSession],
   );
 
   const stopLiveSharing = useCallback(async () => {
@@ -309,16 +352,24 @@ function AccountSafety({ children }: { children: React.ReactNode }) {
         setCurrentLocation(point);
         return updateLiveLocationPoint(sosSessionId, point, trail);
       },
-      onExpired: () => setActiveSOS((current) =>
-        current?.liveLocationSessionId === sosSessionId
-          ? { ...current, liveLocationSessionId: '', shareUrl: '', trackingError: 'The SOS location link has expired.' }
-          : current
-      ),
-      onError: (trackingError) => setActiveSOS((current) =>
-        current?.liveLocationSessionId === sosSessionId && current.trackingError !== trackingError
-          ? { ...current, trackingError }
-          : current
-      ),
+      onExpired: () =>
+        setActiveSOS((current) =>
+          current?.liveLocationSessionId === sosSessionId
+            ? {
+                ...current,
+                liveLocationSessionId: '',
+                shareUrl: '',
+                trackingError: 'The SOS location link has expired.',
+              }
+            : current,
+        ),
+      onError: (trackingError) =>
+        setActiveSOS((current) =>
+          current?.liveLocationSessionId === sosSessionId &&
+          current.trackingError !== trackingError
+            ? { ...current, trackingError }
+            : current,
+        ),
     });
   }, [sosSessionId, sosExpiresAt, sosPoint, user]);
 
