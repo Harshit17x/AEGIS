@@ -27,6 +27,7 @@ AEGIS/
 ├── app/
 │   ├── _layout.tsx                 # Root Stack + AuthProvider + SafetyProvider
 │   ├── index.tsx                   # Website and native entry routing
+│   ├── live.tsx                    # Signed-out recipient of a location link
 │   ├── (auth)/
 │   │   ├── onboarding.tsx          # 2. Onboarding Screens
 │   │   ├── login.tsx               # 3. Login
@@ -96,6 +97,8 @@ cd functions
 npm install
 npm run build
 ```
+
+The [sharing setup notes](docs/frontend.md#release-dependencies) describe the recipient page, foreground updates and link revocation. Firebase Hosting serves the web export in `dist`. Set the public Firebase variables and run `npx @expo/agent-cli export --platform web` before releasing the site.
 
 Deploy rules, indexes, and functions using the Firebase CLI:
 ```bash
